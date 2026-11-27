@@ -451,7 +451,7 @@
           <li>Copy the app's <strong>Client ID</strong> and paste it here:</li>
         </ol>
         <div class="field">
-          <input id="clientIdInput" placeholder="Spotify Client ID" autocomplete="off" spellcheck="false" />
+          <input id="clientIdInput" placeholder="Spotify Client ID" value="bda3c136394d4191978e37639dfb81cb" autocomplete="off" spellcheck="false" />
           <button class="btn primary" id="saveClientId" type="button">Save</button>
         </div>
 
@@ -496,7 +496,7 @@
         };
 
         var state = {
-          clientId: SS.get("vp_client_id") || "",
+          clientId: SS.get("vp_client_id") || "bda3c136394d4191978e37639dfb81cb",
           access: SS.get("vp_access") || "",
           refresh: SS.get("vp_refresh") || "",
           expiresAt: parseInt(SS.get("vp_expires") || "0", 10),
