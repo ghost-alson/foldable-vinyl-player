@@ -66,19 +66,28 @@
       button, input, [role="button"] { font-family: inherit; }
       button { cursor: pointer; }
 
-      #app { height: 100dvh; display: flex; flex-direction: column; }
+      /* #app is pinned to the viewport itself (fixed, inset 0) instead of
+         being sized with 100dvh: in fullscreen — no browser bar — dvh can
+         resolve shorter than the physical screen on foldables, which pulled
+         the split off the hinge. Fixed inset:0 always matches the screen
+         the page is actually shown on, in and out of fullscreen. The grid
+         rows make the two halves exactly equal with the hinge dead centre,
+         at any height. */
+      #app {
+        position: fixed; inset: 0;
+        display: grid;
+        grid-template-rows: 1fr 3px 1fr;
+      }
+      body[data-posture="flat"] #app { grid-template-rows: 42fr 3px 58fr; }
 
       /* ---------- halves ---------- */
       #topHalf, #bottomHalf {
-        flex: 0 0 50%;
         min-height: 0;
         overflow: hidden;
         position: relative;
         display: flex;
         flex-direction: column;
       }
-      body[data-posture="flat"] #topHalf { flex-basis: 42%; }
-      body[data-posture="flat"] #bottomHalf { flex-basis: 58%; }
       #topHalf { background: var(--bg); padding: max(10px, env(safe-area-inset-top)) 20px 10px; }
       #bottomHalf {
         background: linear-gradient(180deg, var(--deck), var(--panel-2));
@@ -87,7 +96,6 @@
         padding: 8px 18px max(10px, env(safe-area-inset-bottom));
       }
       .hinge {
-        flex: 0 0 3px;
         background: linear-gradient(90deg, transparent, var(--brass) 30%, var(--brass) 70%, transparent);
         opacity: 0.55;
       }
@@ -348,8 +356,8 @@
             <div class="lbl">Redirect URI — paste this into your Spotify app</div>
             <div class="uri-box" style="margin-top:6px;">
               <input id="redirectUriMain" readonly value="" aria-label="Redirect URI" />
-              <button class="btn" id="copyUriMain" type="button">Copy</button>
             </div>
+            <p style="margin-top:6px;">Long-press the address to copy it.</p>
           </div>
           <div class="btnrow">
             <button class="btn spotify" id="connectMainBtn" type="button" disabled>Connect Spotify</button>
@@ -439,9 +447,8 @@
         <p>In your Spotify app's settings, add this exact address as a Redirect URI:</p>
         <div class="uri-box" style="margin-top:6px;">
           <input id="redirectUriSettings" readonly value="" aria-label="Redirect URI" />
-          <button class="btn" id="copyUriSettings" type="button">Copy</button>
         </div>
-        <p style="margin-top:6px;">It must be this page's public address. If the address above looks like an internal Muse link, open the shared public link in Chrome first, then copy it from there.</p>
+        <p style="margin-top:6px;">It must be this page's public address — long-press the field to copy it. If the address above looks like an internal Muse link, open the shared public link in Chrome first, then use the address shown there.</p>
 
         <h3>2 · Create the Spotify app</h3>
         <ol>
@@ -505,6 +512,7 @@
           playing: false, deviceId: null, deviceName: "",
           shuffle: false, repeat: "off", volume: 50,
           lines: [], lineIdx: -2, lyricsFor: null,
+          lyricsState: "none", lyricsTs: 0, lyricsTries: 0, fsHold: null,
           seeking: false, postureMode: "auto", posture: "flex",
           pollTimer: null
         };
@@ -682,7 +690,8 @@
             state.baseTs = Date.now();
             state.playing = !!j.is_playing;
             renderTrack();
-            if (changed) fetchLyrics(item);
+            if (changed) { state.lyricsTries = 0; fetchLyrics(item); }
+            else if ((state.lyricsState === "loading" || state.lyricsState === "failed") && state.lyricsTries < 3 && Date.now() - state.lyricsTs > 12000) fetchLyrics(item);
           }).catch(function () { /* keep last known state; next poll retries */ });
         }
 
@@ -693,6 +702,7 @@
           state.artist = "Open Spotify and start a track";
           state.album = ""; state.art = "";
           state.lines = []; state.lineIdx = -2; state.lyricsFor = null;
+          state.lyricsState = "none"; state.lyricsTries = 0;
           renderTrack();
           setLyricNote("Lyrics will appear here, one line at a time.");
         }
@@ -711,41 +721,68 @@
         function parseLRC(text) {
           var out = [];
           text.split("\n").forEach(function (line) {
-            var m = line.match(/\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)/);
-            if (m) {
-              var t = (parseInt(m[1], 10) * 60 + parseFloat(m[2])) * 1000;
-              var txt = m[3].trim();
-              if (txt) out.push({ t: t, text: txt });
+            var txt = line.replace(/\[\d+:\d+(?:\.\d+)?\]/g, "").trim();
+            if (!txt) return;
+            var re = /\[(\d+):(\d+(?:\.\d+)?)\]/g, m;
+            while ((m = re.exec(line)) !== null) {
+              out.push({ t: (parseInt(m[1], 10) * 60 + parseFloat(m[2])) * 1000, text: txt });
             }
           });
           out.sort(function (a, b) { return a.t - b.t; });
           return out;
         }
+        function setSyncedLines(lrcText) {
+          state.lines = parseLRC(lrcText);
+          state.lineIdx = -2;
+          if (state.lines.length) {
+            state.lyricsState = "synced";
+            renderLyrics();
+          } else {
+            state.lyricsState = "empty";
+            setLyricNote("No synced lyrics for this track.");
+          }
+        }
+        /* Plain (untimed) lyrics still go line by line: spread the lines
+           evenly across the track so prev / current / next advance with
+           playback instead of sitting as one static block of text. */
+        function setPlainLines(text, durationMs) {
+          var plain = (text || "").split("\n").map(function (s) { return s.trim(); }).filter(Boolean);
+          state.lineIdx = -2;
+          if (!plain.length || !durationMs) {
+            state.lines = [];
+            state.lyricsState = "empty";
+            setLyricNote("No synced lyrics for this track.");
+            return;
+          }
+          state.lines = plain.map(function (txt, i) {
+            return { t: Math.floor((durationMs * i) / plain.length), text: txt };
+          });
+          state.lyricsState = "plain";
+          renderLyrics();
+        }
         function fetchLyrics(item) {
           var forId = item.id;
           state.lyricsFor = forId;
+          state.lyricsState = "loading";
+          state.lyricsTs = Date.now();
+          state.lyricsTries += 1;
           state.lines = []; state.lineIdx = -2;
           setLyricNote("Looking up synced lyrics…");
           var artist = item.artists && item.artists.length ? item.artists[0].name : "";
+          var durMs = item.duration_ms || state.duration || 0;
           var q = new URLSearchParams({
             artist_name: artist,
             track_name: item.name || "",
             album_name: item.album ? item.album.name : "",
-            duration: String(Math.round((item.duration_ms || 0) / 1000))
+            duration: String(Math.round(durMs / 1000))
           });
           fetch("https://lrclib.net/api/get?" + q.toString(), { headers: { Accept: "application/json" } })
             .then(function (r) { if (!r.ok) throw new Error("nf"); return r.json(); })
             .then(function (j) {
               if (state.lyricsFor !== forId) return;
-              if (j && j.syncedLyrics) {
-                state.lines = parseLRC(j.syncedLyrics);
-                if (!state.lines.length) setLyricNote("No synced lyrics for this track.");
-              } else if (j && j.plainLyrics) {
-                state.lines = [];
-                setLyricNote(j.plainLyrics.split("\n").filter(Boolean).slice(0, 3).join("  ·  ") || "No synced lyrics for this track.");
-              } else {
-                setLyricNote("No synced lyrics for this track.");
-              }
+              if (j && j.syncedLyrics) setSyncedLines(j.syncedLyrics);
+              else if (j && j.plainLyrics) setPlainLines(j.plainLyrics, durMs);
+              else { state.lyricsState = "empty"; setLyricNote("No synced lyrics for this track."); }
             })
             .catch(function () {
               if (state.lyricsFor !== forId) return;
@@ -754,14 +791,24 @@
                 .then(function (r) { return r.ok ? r.json() : []; })
                 .then(function (arr) {
                   if (state.lyricsFor !== forId) return;
-                  var hit = null;
+                  var syncedHit = null, plainHit = null;
                   if (Array.isArray(arr)) {
-                    for (var i = 0; i < arr.length; i++) if (arr[i].syncedLyrics) { hit = arr[i]; break; }
+                    for (var i = 0; i < arr.length; i++) {
+                      if (!syncedHit && arr[i].syncedLyrics) syncedHit = arr[i];
+                      if (!plainHit && arr[i].plainLyrics) plainHit = arr[i];
+                    }
                   }
-                  if (hit) { state.lines = parseLRC(hit.syncedLyrics); if (!state.lines.length) setLyricNote("No synced lyrics for this track."); }
-                  else setLyricNote("No synced lyrics for this track.");
+                  if (syncedHit) setSyncedLines(syncedHit.syncedLyrics);
+                  else if (plainHit) setPlainLines(plainHit.plainLyrics, durMs);
+                  else { state.lyricsState = "empty"; setLyricNote("No synced lyrics for this track."); }
                 })
-                .catch(function () { if (state.lyricsFor === forId) setLyricNote("No synced lyrics for this track."); });
+                .catch(function () {
+                  if (state.lyricsFor !== forId) return;
+                  /* Network-level failure: mark it so the next polls retry
+                     the lookup instead of leaving the note stuck all track. */
+                  state.lyricsState = "failed";
+                  setLyricNote("Lyrics lookup failed — will retry.");
+                });
             });
         }
         function setLyricNote(msg) {
@@ -827,6 +874,7 @@
 
         /* tick: progress, seek bar, ring, lyrics */
         setInterval(function () {
+          renderLyrics();
           if (!state.duration) return;
           var p = nowProgress();
           if (!state.seeking) {
@@ -837,7 +885,6 @@
           $("#tCur").textContent = fmt(p);
           $("#tDur").textContent = fmt(state.duration);
           $("#ringProg").style.strokeDashoffset = String(301.6 * (1 - p / state.duration));
-          renderLyrics();
           if (p >= state.duration && state.playing) poll();
         }, 250);
 
@@ -985,33 +1032,48 @@
         $("#connectSettingsBtn").addEventListener("click", startLogin);
         $("#disconnectBtn").addEventListener("click", function () { disconnect(); closeSheet(); });
 
-        function copyUri(inputId) {
-          var input = $("#" + inputId);
-          var done = function () { toast("Redirect URI copied. Paste it into your Spotify app settings."); };
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(input.value).then(done).catch(function () {
-              input.select(); try { document.execCommand("copy"); done(); } catch (e) { toast("Copy failed — long-press the address to copy it."); }
-            });
-          } else {
-            input.select(); try { document.execCommand("copy"); done(); } catch (e) { toast("Copy failed — long-press the address to copy it."); }
-          }
+        /* Tapping a redirect URI field selects the whole address, ready to
+           copy from the system long-press menu. */
+        function selectUriOnTap(id) {
+          var input = $("#" + id);
+          if (input) input.addEventListener("click", function () { input.select(); });
         }
-        $("#copyUriMain").addEventListener("click", function () { copyUri("redirectUriMain"); });
-        $("#copyUriSettings").addEventListener("click", function () { copyUri("redirectUriSettings"); });
+        selectUriOnTap("redirectUriMain");
+        selectUriOnTap("redirectUriSettings");
 
         /* ============ posture ============ */
         function applyPosture() {
-          var eff = state.postureMode === "auto" ? state.posture : state.postureMode;
+          var eff = state.postureMode === "auto" ? (state.fsHold || state.posture) : state.postureMode;
           document.body.setAttribute("data-posture", eff);
           $("#postureBadge").textContent = eff === "flat" ? "FLAT" : "FLEX · 50/50";
         }
-        if (navigator.devicePosture) {
-          state.posture = navigator.devicePosture.type === "folded" ? "flex" : "flat";
-          navigator.devicePosture.addEventListener("change", function () {
+        function readDevicePosture() {
+          if (navigator.devicePosture) {
             state.posture = navigator.devicePosture.type === "folded" ? "flex" : "flat";
-            applyPosture();
+          }
+        }
+        if (navigator.devicePosture) {
+          readDevicePosture();
+          navigator.devicePosture.addEventListener("change", function () {
+            readDevicePosture();
+            /* Entering fullscreen + portrait lock on a half-folded Fold can
+               make the browser re-report the posture as continuous (flat),
+               which flipped the split to 42/58 mid-session. While fullscreen
+               is up, hold the split the user entered with (fsHold). */
+            if (!document.fullscreenElement) applyPosture();
           });
         }
+        document.addEventListener("fullscreenchange", function () {
+          if (document.fullscreenElement) {
+            if (!state.fsHold) {
+              state.fsHold = state.postureMode === "auto" ? state.posture : state.postureMode;
+            }
+          } else {
+            state.fsHold = null;
+            readDevicePosture();
+          }
+          applyPosture();
+        });
         $("#postureSeg").addEventListener("click", function (e) {
           var b = e.target.closest("button[data-mode]");
           if (!b) return;
@@ -1027,6 +1089,7 @@
           var req = el.requestFullscreen ? el.requestFullscreen() : null;
           if (req && req.then) {
             req.then(function () {
+              applyPosture();
               if (screen.orientation && screen.orientation.lock) {
                 screen.orientation.lock("portrait").catch(function () {});
               }
