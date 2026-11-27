@@ -1,0 +1,1073 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#171410" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" href="data:," />
+    <title>Vinyl Player Public</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f2eee4;
+        --panel: #e9e3d3;
+        --panel-2: #ded5bf;
+        --ink: #221d13;
+        --muted: #756a55;
+        --faint: #a2937a;
+        --brass: #a87f2c;
+        --brass-bright: #c49a3a;
+        --line: rgba(34, 29, 19, 0.16);
+        --deck: #e6dfcd;
+        --deck-edge: #cfc4a6;
+        --btn: #221d13;
+        --btn-ink: #f2eee4;
+        --danger: #b3402e;
+        --ok: #4c7a3f;
+        --shadow: 0 18px 44px rgba(46, 36, 14, 0.28);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #131109;
+          --panel: #1d1a12;
+          --panel-2: #282219;
+          --ink: #f0e9d8;
+          --muted: #ab9f83;
+          --faint: #6f6450;
+          --brass: #d2ab55;
+          --brass-bright: #e8c476;
+          --line: rgba(240, 233, 216, 0.14);
+          --deck: #201b12;
+          --deck-edge: #38301f;
+          --btn: #f0e9d8;
+          --btn-ink: #1d1a12;
+          --danger: #e07a5f;
+          --ok: #9bc48a;
+          --shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        font-family: "Archivo", system-ui, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        overflow: hidden;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button, input, [role="button"] { font-family: inherit; }
+      button { cursor: pointer; }
+
+      #app { height: 100dvh; display: flex; flex-direction: column; }
+
+      /* ---------- halves ---------- */
+      #topHalf, #bottomHalf {
+        flex: 0 0 50%;
+        min-height: 0;
+        overflow: hidden;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+      }
+      body[data-posture="flat"] #topHalf { flex-basis: 42%; }
+      body[data-posture="flat"] #bottomHalf { flex-basis: 58%; }
+      #topHalf { background: var(--bg); padding: max(10px, env(safe-area-inset-top)) 20px 10px; }
+      #bottomHalf {
+        background: linear-gradient(180deg, var(--deck), var(--panel-2));
+        border-top: 2px solid var(--deck-edge);
+        container-type: size;
+        padding: 8px 18px max(10px, env(safe-area-inset-bottom));
+      }
+      .hinge {
+        flex: 0 0 3px;
+        background: linear-gradient(90deg, transparent, var(--brass) 30%, var(--brass) 70%, transparent);
+        opacity: 0.55;
+      }
+
+      /* ---------- status bar ---------- */
+      .statusbar {
+        display: flex; align-items: center; gap: 8px;
+        min-height: 40px;
+      }
+      .conn { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: var(--muted); min-width: 0; }
+      .conn .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); flex: 0 0 auto; }
+      .conn.on .dot { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
+      .conn span.txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .spacer { flex: 1; }
+      .badge {
+        font-family: "IBM Plex Mono", monospace; font-size: 11px; letter-spacing: 0.08em;
+        border: 1px solid var(--line); border-radius: 999px; padding: 5px 10px; color: var(--muted);
+        white-space: nowrap;
+      }
+      .iconbtn {
+        width: 40px; height: 40px; min-height: 40px; border-radius: 50%;
+        border: 1px solid var(--line); background: transparent; color: var(--ink);
+        display: grid; place-items: center; flex: 0 0 auto; padding: 0;
+      }
+      .iconbtn svg { width: 19px; height: 19px; }
+
+      /* ---------- track meta + lyrics ---------- */
+      .trackmeta { text-align: center; margin-top: 2px; }
+      .trackmeta h1 {
+        margin: 0; font-size: clamp(21px, 6vw, 30px); font-weight: 800; line-height: 1.12;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      .trackmeta .artist { margin: 4px 0 0; font-size: clamp(14px, 4vw, 17px); font-weight: 600; color: var(--brass); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .trackmeta .album { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+      .lyrics {
+        flex: 1; min-height: 0;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        text-align: center; gap: 10px; padding: 6px 4px;
+      }
+      .lyr { margin: 0; max-width: 34ch; transition: opacity .35s ease, transform .35s ease; }
+      .lyr.prev, .lyr.next { font-size: clamp(13px, 3.8vw, 16px); font-weight: 500; color: var(--faint); line-height: 1.35; }
+      .lyr.cur {
+        font-size: clamp(22px, 6.4vw, 32px); font-weight: 700; line-height: 1.25; color: var(--ink);
+      }
+      .lyr.note { font-size: clamp(14px, 4vw, 17px); font-weight: 500; color: var(--muted); line-height: 1.45; max-width: 32ch; }
+
+      /* ---------- connect view ---------- */
+      #connectView { flex: 1; min-height: 0; display: none; flex-direction: column; justify-content: flex-start; gap: 10px; padding: 8px 0 6px; overflow-y: auto; }
+      body.disconnected #connectView { display: flex; }
+      body.disconnected #playView { display: none; }
+      #playView { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+      #connectView h2 { margin: 0; font-size: clamp(19px, 5.2vw, 24px); font-weight: 800; line-height: 1.2; }
+      #connectView p { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+      .uri-box { display: flex; gap: 8px; align-items: stretch; }
+      .uri-box input {
+        flex: 1; min-width: 0; min-height: 44px;
+        font-family: "IBM Plex Mono", monospace; font-size: 12px;
+        background: var(--panel); color: var(--ink);
+        border: 1px solid var(--line); border-radius: 10px; padding: 0 12px;
+      }
+      .btn {
+        min-height: 44px; border-radius: 10px; border: 1px solid var(--line);
+        background: var(--panel); color: var(--ink); font-weight: 700; font-size: 14px;
+        padding: 0 16px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      }
+      .btn.primary { background: var(--btn); color: var(--btn-ink); border-color: transparent; }
+      .btn.spotify { background: #1db954; color: #0c2416; border-color: transparent; }
+      .btn:disabled { opacity: 0.45; cursor: default; }
+      .btnrow { display: flex; gap: 8px; flex-wrap: wrap; }
+      .btnrow .btn { flex: 1; }
+      .lbl { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
+
+      /* ---------- deck ---------- */
+      .deck { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+      .platter-wrap {
+        flex: 1; min-height: 0; position: relative;
+        display: grid; place-items: center;
+      }
+      .platter { position: relative; width: min(76vw, 58cqh, 380px); aspect-ratio: 1; }
+      .ring { position: absolute; inset: -4.5%; transform: rotate(-90deg); pointer-events: none; }
+      .ring .track { stroke: var(--line); }
+      .ring .prog { stroke: var(--brass); transition: stroke-dashoffset .3s linear; }
+      .vinyl {
+        position: absolute; inset: 0; border-radius: 50%;
+        background:
+          radial-gradient(circle at 34% 30%, rgba(255,255,255,0.13), transparent 46%),
+          repeating-radial-gradient(circle, #0b0b0b 0 2px, #181818 2px 4px);
+        box-shadow: 0 16px 34px rgba(0,0,0,0.42), inset 0 0 0 1px #000, inset 0 0 26px rgba(0,0,0,0.8);
+        animation: spin 1.8s linear infinite;
+        animation-play-state: paused;
+      }
+      .vinyl.spinning { animation-play-state: running; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .vinyl { animation: none; } }
+      .label {
+        position: absolute; inset: 33%; border-radius: 50%; overflow: hidden;
+        background: radial-gradient(circle at 38% 32%, var(--brass-bright), var(--brass) 70%);
+        box-shadow: inset 0 0 0 2px rgba(0,0,0,0.25), 0 0 0 1px rgba(0,0,0,0.35);
+        display: grid; place-items: center;
+      }
+      .label img { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .label .note-ic { width: 42%; height: 42%; color: rgba(30, 22, 4, 0.75); }
+      .spindle {
+        position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; border-radius: 50%;
+        transform: translate(-50%, -50%);
+        background: radial-gradient(circle at 35% 30%, #fff8e6, var(--brass) 60%, #6d5518);
+        box-shadow: 0 0 0 2px rgba(0,0,0,0.4);
+      }
+      .tonearm {
+        position: absolute; inset: 0; pointer-events: none;
+        transform-origin: 85% 12%;
+        transform: rotate(-27deg);
+        transition: transform 1.4s cubic-bezier(.6,.05,.3,1);
+      }
+      .deck.playing .tonearm { transform: rotate(-3deg); }
+      .tonearm .base { fill: var(--panel-2); stroke: var(--deck-edge); }
+      .tonearm .tube { stroke: #8d8574; stroke-width: 5; stroke-linecap: round; }
+      .tonearm .shell { fill: var(--brass); }
+      .power-dot {
+        position: absolute; left: 2%; bottom: 4%; display: flex; align-items: center; gap: 6px;
+        font-family: "IBM Plex Mono", monospace; font-size: 10px; letter-spacing: 0.1em; color: var(--muted);
+      }
+      .power-dot i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); display: block; }
+      .deck.playing .power-dot i { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+      .speedbox { position: absolute; right: 1%; bottom: 3%; display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+      .speedbox button {
+        min-height: 36px; min-width: 44px; border: 0; background: transparent; color: var(--muted);
+        font-family: "IBM Plex Mono", monospace; font-size: 12px; font-weight: 500; padding: 0 8px;
+      }
+      .speedbox button.on { background: var(--btn); color: var(--btn-ink); }
+
+      .transport { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 2px 0 0; }
+      .tbtn {
+        width: 48px; height: 48px; min-height: 48px; border-radius: 50%;
+        border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+        display: grid; place-items: center; padding: 0; position: relative;
+      }
+      .tbtn svg { width: 21px; height: 21px; }
+      .tbtn.small { width: 42px; height: 42px; min-height: 42px; }
+      .tbtn.small svg { width: 17px; height: 17px; }
+      .tbtn.on { color: var(--brass); border-color: var(--brass); }
+      .tbtn.on::after { content: ""; position: absolute; bottom: 5px; width: 4px; height: 4px; border-radius: 50%; background: var(--brass); }
+      .playbtn {
+        width: 62px; height: 62px; min-height: 62px; border-radius: 50%;
+        border: 0; padding: 0; display: grid; place-items: center;
+        background: radial-gradient(circle at 34% 28%, var(--brass-bright), var(--brass) 72%);
+        color: #241a04; box-shadow: 0 8px 20px rgba(0,0,0,0.35), inset 0 0 0 2px rgba(0,0,0,0.18);
+      }
+      .playbtn svg { width: 27px; height: 27px; }
+
+      .seekrow { display: flex; align-items: center; gap: 10px; padding-top: 2px; }
+      .seekrow time { font-family: "IBM Plex Mono", monospace; font-size: 11.5px; color: var(--muted); min-width: 34px; text-align: center; }
+      input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent; height: 36px; flex: 1; min-width: 0; margin: 0; }
+      input[type="range"]::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--brass) var(--fill, 0%), var(--line) var(--fill, 0%)); }
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; margin-top: -7.5px;
+        background: radial-gradient(circle at 35% 30%, var(--brass-bright), var(--brass));
+        box-shadow: 0 1px 5px rgba(0,0,0,0.4); border: 1px solid rgba(0,0,0,0.3);
+      }
+      input[type="range"]::-moz-range-track { height: 5px; border-radius: 3px; background: var(--line); }
+      input[type="range"]::-moz-range-progress { height: 5px; border-radius: 3px; background: var(--brass); }
+      input[type="range"]::-moz-range-thumb { width: 19px; height: 19px; border-radius: 50%; background: var(--brass); border: 1px solid rgba(0,0,0,0.3); }
+
+      .volrow { display: flex; align-items: center; gap: 10px; }
+      .volrow .vic { color: var(--muted); display: grid; place-items: center; width: 24px; flex: 0 0 auto; }
+      .volrow .vic svg { width: 18px; height: 18px; }
+      .volrow input[type="range"] { height: 30px; }
+      .device-name { font-size: 11px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 38%; }
+
+      /* ---------- settings sheet ---------- */
+      #sheet {
+        position: fixed; inset: 0; z-index: 40; display: none;
+        background: rgba(10, 8, 4, 0.55); backdrop-filter: blur(2px);
+      }
+      #sheet.open { display: block; }
+      .sheet-card {
+        position: absolute; left: 0; right: 0; bottom: 0; max-height: 88dvh; overflow-y: auto;
+        background: var(--bg); color: var(--ink);
+        border-radius: 18px 18px 0 0; padding: 18px 20px calc(18px + env(safe-area-inset-bottom));
+        box-shadow: var(--shadow);
+      }
+      .sheet-card h2 { margin: 0 0 4px; font-size: 19px; font-weight: 800; }
+      .sheet-card h3 { margin: 20px 0 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+      .sheet-card p, .sheet-card li { font-size: 13.5px; line-height: 1.55; color: var(--muted); }
+      .sheet-card ol { margin: 6px 0; padding-left: 20px; }
+      .sheet-card a { color: var(--brass); font-weight: 600; }
+      .field { display: flex; gap: 8px; margin-top: 6px; }
+      .field input {
+        flex: 1; min-width: 0; min-height: 46px; border-radius: 10px; padding: 0 12px;
+        border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+        font-family: "IBM Plex Mono", monospace; font-size: 12.5px;
+      }
+      .seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-top: 6px; }
+      .seg button { flex: 1; min-height: 44px; border: 0; background: transparent; color: var(--muted); font-weight: 700; font-size: 13.5px; }
+      .seg button.on { background: var(--btn); color: var(--btn-ink); }
+      .sheet-close { position: absolute; top: 12px; right: 14px; }
+
+      /* ---------- toast + rotate ---------- */
+      #toast {
+        position: fixed; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 48px);
+        transform: translateX(-50%) translateY(-8px);
+        background: var(--btn); color: var(--btn-ink);
+        font-size: 13.5px; font-weight: 600; line-height: 1.4; text-align: center;
+        padding: 10px 16px; border-radius: 12px; max-width: min(88vw, 420px);
+        opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; z-index: 60;
+        box-shadow: var(--shadow);
+      }
+      #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+      #rotateNotice {
+        position: fixed; inset: 0; z-index: 80; display: none;
+        background: var(--bg); color: var(--ink);
+        align-items: center; justify-content: center; text-align: center; padding: 24px;
+        font-size: 17px; font-weight: 700; line-height: 1.5;
+      }
+      @media (orientation: landscape) and (max-height: 540px) {
+        #rotateNotice { display: flex; }
+      }
+    </style>
+  </head>
+  <body class="disconnected" data-posture="flex">
+    <div id="app">
+      <!-- ======================= TOP HALF ======================= -->
+      <section id="topHalf" aria-label="Lyrics and track">
+        <div class="statusbar">
+          <div class="conn" id="connBox">
+            <span class="dot"></span><span class="txt" id="connText">Not connected</span>
+          </div>
+          <div class="spacer"></div>
+          <span class="badge" id="postureBadge">FLEX · 50/50</span>
+          <button class="iconbtn" id="fsBtn" aria-label="Full screen, lock portrait">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+          </button>
+          <button class="iconbtn" id="settingsBtn" aria-label="Settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
+
+        <div id="playView">
+          <div class="trackmeta">
+            <h1 id="trackTitle">Nothing playing</h1>
+            <p class="artist" id="trackArtist">—</p>
+            <p class="album" id="trackAlbum"></p>
+          </div>
+          <div class="lyrics" id="lyricsBox" aria-live="polite">
+            <p class="lyr prev" id="lyrPrev"></p>
+            <p class="lyr cur" id="lyrCur">Lyrics will appear here, one line at a time.</p>
+            <p class="lyr next" id="lyrNext"></p>
+          </div>
+        </div>
+
+        <div id="connectView">
+          <div>
+            <h2>Connect Spotify to start playing</h2>
+            <p style="margin-top:6px;">This player logs into Spotify itself. Create a free Spotify developer app, paste this page's address into it as the redirect URI, then add the app's Client ID in Settings.</p>
+          </div>
+          <div>
+            <div class="lbl">Redirect URI — paste this into your Spotify app</div>
+            <div class="uri-box" style="margin-top:6px;">
+              <input id="redirectUriMain" readonly value="" aria-label="Redirect URI" />
+              <button class="btn" id="copyUriMain" type="button">Copy</button>
+            </div>
+          </div>
+          <div class="btnrow">
+            <button class="btn spotify" id="connectMainBtn" type="button" disabled>Connect Spotify</button>
+            <button class="btn" id="openSettingsMain" type="button">Settings</button>
+          </div>
+          <p id="connectHint">Add your Client ID in Settings first — then this Connect button lights up.</p>
+        </div>
+      </section>
+
+      <div class="hinge" aria-hidden="true"></div>
+
+      <!-- ======================= BOTTOM HALF ======================= -->
+      <section id="bottomHalf" aria-label="Turntable deck">
+        <div class="deck" id="deck">
+          <div class="platter-wrap">
+            <div class="platter">
+              <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
+                <circle class="track" cx="50" cy="50" r="48" fill="none" stroke-width="1.6" />
+                <circle class="prog" id="ringProg" cx="50" cy="50" r="48" fill="none" stroke-width="1.6"
+                        stroke-linecap="round" stroke-dasharray="301.6" stroke-dashoffset="301.6" />
+              </svg>
+              <div class="vinyl" id="vinyl" role="button" aria-label="Play or pause" tabindex="0">
+                <div class="label">
+                  <img id="labelArt" alt="" style="display:none;" />
+                  <svg class="note-ic" id="labelNote" viewBox="0 0 24 24" fill="currentColor"><path d="M9 18.5a3.5 3.5 0 1 1-2-3.16V5.6c0-.4.27-.76.65-.87l10-2.5A1 1 0 0 1 19 3.2v11.3a3.5 3.5 0 1 1-2-3.16V6.07l-8 2v10.43z"/></svg>
+                </div>
+                <div class="spindle"></div>
+              </div>
+              <svg class="tonearm" viewBox="0 0 200 200" aria-hidden="true">
+                <circle class="base" cx="170" cy="24" r="15" stroke-width="2" />
+                <circle cx="170" cy="24" r="5" fill="#8d8574" />
+                <line class="tube" x1="170" y1="24" x2="88" y2="126" />
+                <rect class="shell" x="74" y="118" width="26" height="11" rx="3" transform="rotate(51 87 123)" />
+              </svg>
+            </div>
+            <div class="power-dot"><i></i>POWER</div>
+            <div class="speedbox" role="group" aria-label="Speed">
+              <button id="spd33" class="on" type="button">33</button>
+              <button id="spd45" type="button">45</button>
+            </div>
+          </div>
+
+          <div class="transport">
+            <button class="tbtn small" id="shuffleBtn" aria-label="Shuffle" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="M4 4l5 5"/></svg>
+            </button>
+            <button class="tbtn" id="prevBtn" aria-label="Previous track" type="button">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg>
+            </button>
+            <button class="playbtn" id="playBtn" aria-label="Play or pause" type="button">
+              <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>
+              <svg id="pauseIcon" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+            </button>
+            <button class="tbtn" id="nextBtn" aria-label="Next track" type="button">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg>
+            </button>
+            <button class="tbtn small" id="repeatBtn" aria-label="Repeat" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
+            </button>
+          </div>
+
+          <div class="seekrow">
+            <time id="tCur">0:00</time>
+            <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Seek" />
+            <time id="tDur">0:00</time>
+          </div>
+
+          <div class="volrow">
+            <span class="vic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.4 9.4 0 0 1 0 13"/></svg></span>
+            <input type="range" id="vol" min="0" max="100" value="50" aria-label="Volume" />
+            <span class="device-name" id="deviceName"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ======================= SETTINGS ======================= -->
+    <div id="sheet" role="dialog" aria-modal="true" aria-label="Settings">
+      <div class="sheet-card">
+        <button class="iconbtn sheet-close" id="sheetClose" aria-label="Close settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+        <h2>Settings</h2>
+        <p>Log this player into Spotify with your own developer app. It takes about five minutes, once.</p>
+
+        <h3>1 · Redirect URI</h3>
+        <p>In your Spotify app's settings, add this exact address as a Redirect URI:</p>
+        <div class="uri-box" style="margin-top:6px;">
+          <input id="redirectUriSettings" readonly value="" aria-label="Redirect URI" />
+          <button class="btn" id="copyUriSettings" type="button">Copy</button>
+        </div>
+        <p style="margin-top:6px;">It must be this page's public address. If the address above looks like an internal Muse link, open the shared public link in Chrome first, then copy it from there.</p>
+
+        <h3>2 · Create the Spotify app</h3>
+        <ol>
+          <li>Go to <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> and log in.</li>
+          <li>Create app — name it anything, e.g. “Fold Vinyl Player”.</li>
+          <li>Paste the redirect URI above into the app, tick the terms, save.</li>
+          <li>Copy the app's <strong>Client ID</strong> and paste it here:</li>
+        </ol>
+        <div class="field">
+          <input id="clientIdInput" placeholder="Spotify Client ID" autocomplete="off" spellcheck="false" />
+          <button class="btn primary" id="saveClientId" type="button">Save</button>
+        </div>
+
+        <h3>3 · Connect</h3>
+        <div class="btnrow">
+          <button class="btn spotify" id="connectSettingsBtn" type="button" disabled>Connect Spotify</button>
+          <button class="btn" id="disconnectBtn" type="button">Disconnect</button>
+        </div>
+        <p style="margin-top:6px;">Playback needs Spotify Premium and the Spotify app open on a device — Spotify only lets the API play on a device that's already awake.</p>
+
+        <h3>Layout</h3>
+        <p>Posture: Auto follows the Fold's hinge sensor. Flex locks the hard 50/50 split; Flat gives the deck a little more room.</p>
+        <div class="seg" id="postureSeg">
+          <button type="button" data-mode="auto" class="on">Auto</button>
+          <button type="button" data-mode="flex">Flex</button>
+          <button type="button" data-mode="flat">Flat</button>
+        </div>
+        <div class="btnrow" style="margin-top:12px;">
+          <button class="btn" id="fsBtn2" type="button">Full screen · lock portrait</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" role="status"></div>
+    <div id="rotateNotice"><div>This player is portrait-only.<br />Rotate your Fold back to portrait.</div></div>
+
+    <script>
+      (function () {
+        "use strict";
+        var $ = function (s) { return document.querySelector(s); };
+
+        /* ============ redirect URI: this page's own exact address ============ */
+        var REDIRECT_URI = window.location.href.split(/[?#]/)[0];
+        $("#redirectUriMain").value = REDIRECT_URI;
+        $("#redirectUriSettings").value = REDIRECT_URI;
+
+        /* ============ session-only storage (PKCE handshake + tokens) ============ */
+        var SS = {
+          get: function (k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+          set: function (k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} },
+          del: function (k) { try { sessionStorage.removeItem(k); } catch (e) {} }
+        };
+
+        var state = {
+          clientId: SS.get("vp_client_id") || "",
+          access: SS.get("vp_access") || "",
+          refresh: SS.get("vp_refresh") || "",
+          expiresAt: parseInt(SS.get("vp_expires") || "0", 10),
+          trackId: null, title: "", artist: "", album: "", art: "",
+          duration: 0, baseProgress: 0, baseTs: 0,
+          playing: false, deviceId: null, deviceName: "",
+          shuffle: false, repeat: "off", volume: 50,
+          lines: [], lineIdx: -2, lyricsFor: null,
+          seeking: false, postureMode: "auto", posture: "flex",
+          pollTimer: null
+        };
+
+        /* ============ toast ============ */
+        var toastTimer = null;
+        function toast(msg, ms) {
+          var t = $("#toast");
+          t.textContent = msg;
+          t.classList.add("show");
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(function () { t.classList.remove("show"); }, ms || 4200);
+        }
+
+        /* ============ PKCE helpers ============ */
+        function base64url(bytes) {
+          var s = "", i;
+          for (i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+          return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+        }
+        function randomVerifier() {
+          var arr = new Uint8Array(48);
+          crypto.getRandomValues(arr);
+          return base64url(arr);
+        }
+        function challengeFor(verifier) {
+          var enc = new TextEncoder().encode(verifier);
+          return crypto.subtle.digest("SHA-256", enc).then(function (buf) {
+            return base64url(new Uint8Array(buf));
+          });
+        }
+
+        function startLogin() {
+          if (!state.clientId) { toast("Add your Spotify Client ID in Settings first."); openSheet(); return; }
+          var verifier = randomVerifier();
+          SS.set("vp_verifier", verifier);
+          challengeFor(verifier).then(function (challenge) {
+            var p = new URLSearchParams({
+              response_type: "code",
+              client_id: state.clientId,
+              scope: "user-read-playback-state user-modify-playback-state user-read-currently-playing",
+              redirect_uri: REDIRECT_URI,
+              code_challenge_method: "S256",
+              code_challenge: challenge
+            });
+            window.location.href = "https://accounts.spotify.com/authorize?" + p.toString();
+          }).catch(function () { toast("Could not start Spotify login in this browser."); });
+        }
+
+        function storeTokens(json) {
+          state.access = json.access_token || state.access;
+          if (json.refresh_token) state.refresh = json.refresh_token;
+          state.expiresAt = Date.now() + (json.expires_in ? json.expires_in * 1000 : 3600000) - 30000;
+          SS.set("vp_access", state.access);
+          SS.set("vp_refresh", state.refresh);
+          SS.set("vp_expires", String(state.expiresAt));
+        }
+
+        function tokenRequest(body) {
+          return fetch("https://accounts.spotify.com/api/token", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: body.toString()
+          }).then(function (r) {
+            return r.json().then(function (j) {
+              if (!r.ok) throw new Error(j.error_description || j.error || "token error");
+              return j;
+            });
+          });
+        }
+
+        function exchangeCode(code) {
+          var verifier = SS.get("vp_verifier");
+          if (!verifier || !state.clientId) { toast("Login session was lost — please tap Connect again."); return Promise.resolve(false); }
+          var body = new URLSearchParams({
+            grant_type: "authorization_code",
+            code: code,
+            redirect_uri: REDIRECT_URI,
+            client_id: state.clientId,
+            code_verifier: verifier
+          });
+          return tokenRequest(body).then(function (j) {
+            storeTokens(j);
+            SS.del("vp_verifier");
+            toast("Connected to Spotify.");
+            return true;
+          }).catch(function (e) {
+            toast("Spotify login failed: " + e.message);
+            return false;
+          });
+        }
+
+        function refreshAccess() {
+          if (!state.refresh || !state.clientId) return Promise.resolve(false);
+          var body = new URLSearchParams({
+            grant_type: "refresh_token",
+            refresh_token: state.refresh,
+            client_id: state.clientId
+          });
+          return tokenRequest(body).then(function (j) { storeTokens(j); return true; })
+            .catch(function () { return false; });
+        }
+
+        function ensureToken() {
+          if (!state.access) return Promise.resolve(false);
+          if (Date.now() < state.expiresAt) return Promise.resolve(true);
+          return refreshAccess();
+        }
+
+        function disconnect() {
+          state.access = ""; state.refresh = ""; state.expiresAt = 0;
+          SS.del("vp_access"); SS.del("vp_refresh"); SS.del("vp_expires");
+          stopPolling();
+          setConnectedUI(false);
+          toast("Disconnected from Spotify.");
+        }
+
+        /* ============ Spotify API ============ */
+        function api(path, opts) {
+          opts = opts || {};
+          return ensureToken().then(function (ok) {
+            if (!ok) throw new Error("not-connected");
+            opts.headers = Object.assign({ Authorization: "Bearer " + state.access }, opts.headers || {});
+            if (opts.body && typeof opts.body !== "string") {
+              opts.headers["Content-Type"] = "application/json";
+              opts.body = JSON.stringify(opts.body);
+            }
+            return fetch("https://api.spotify.com/v1" + path, opts);
+          }).then(function (r) {
+            if (r.status === 401) {
+              return refreshAccess().then(function (ok) {
+                if (!ok) { disconnect(); throw new Error("not-connected"); }
+                opts.headers.Authorization = "Bearer " + state.access;
+                if (opts.body && typeof opts.body !== "string") opts.body = JSON.stringify(opts.body);
+                return fetch("https://api.spotify.com/v1" + path, opts);
+              });
+            }
+            return r;
+          });
+        }
+
+        function nowProgress() {
+          var p = state.baseProgress;
+          if (state.playing) p += Date.now() - state.baseTs;
+          if (state.duration) p = Math.min(p, state.duration);
+          return Math.max(0, p);
+        }
+
+        function poll() {
+          if (!state.access) return;
+          api("/me/player").then(function (r) {
+            if (r.status === 204) { setNothingPlaying(); return null; }
+            if (!r.ok) return null;
+            return r.json();
+          }).then(function (j) {
+            if (!j) return;
+            if (j.device) {
+              state.deviceId = j.device.id;
+              state.deviceName = j.device.name || "";
+              state.volume = typeof j.device.volume_percent === "number" ? j.device.volume_percent : state.volume;
+            }
+            state.shuffle = !!j.shuffle_state;
+            state.repeat = j.repeat_state || "off";
+            var item = j.item;
+            if (!item) { setNothingPlaying(); return; }
+            var changed = item.id !== state.trackId;
+            state.trackId = item.id;
+            state.title = item.name || "";
+            state.artist = (item.artists ? item.artists.map(function (a) { return a.name; }).join(", ")
+              : (item.show ? item.show.publisher : "")) || "";
+            state.album = item.album ? item.album.name : "";
+            state.art = item.album && item.album.images && item.album.images.length ? item.album.images[0].url : "";
+            state.duration = item.duration_ms || 0;
+            state.baseProgress = j.progress_ms || 0;
+            state.baseTs = Date.now();
+            state.playing = !!j.is_playing;
+            renderTrack();
+            if (changed) fetchLyrics(item);
+          }).catch(function () { /* keep last known state; next poll retries */ });
+        }
+
+        function setNothingPlaying() {
+          state.trackId = null; state.playing = false;
+          state.baseProgress = 0; state.duration = 0;
+          state.title = "Nothing playing";
+          state.artist = "Open Spotify and start a track";
+          state.album = ""; state.art = "";
+          state.lines = []; state.lineIdx = -2; state.lyricsFor = null;
+          renderTrack();
+          setLyricNote("Lyrics will appear here, one line at a time.");
+        }
+
+        function startPolling() {
+          stopPolling();
+          poll();
+          state.pollTimer = setInterval(poll, 4000);
+        }
+        function stopPolling() {
+          if (state.pollTimer) clearInterval(state.pollTimer);
+          state.pollTimer = null;
+        }
+
+        /* ============ lyrics (LRCLIB synced lyrics) ============ */
+        function parseLRC(text) {
+          var out = [];
+          text.split("\n").forEach(function (line) {
+            var m = line.match(/\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)/);
+            if (m) {
+              var t = (parseInt(m[1], 10) * 60 + parseFloat(m[2])) * 1000;
+              var txt = m[3].trim();
+              if (txt) out.push({ t: t, text: txt });
+            }
+          });
+          out.sort(function (a, b) { return a.t - b.t; });
+          return out;
+        }
+        function fetchLyrics(item) {
+          var forId = item.id;
+          state.lyricsFor = forId;
+          state.lines = []; state.lineIdx = -2;
+          setLyricNote("Looking up synced lyrics…");
+          var artist = item.artists && item.artists.length ? item.artists[0].name : "";
+          var q = new URLSearchParams({
+            artist_name: artist,
+            track_name: item.name || "",
+            album_name: item.album ? item.album.name : "",
+            duration: String(Math.round((item.duration_ms || 0) / 1000))
+          });
+          fetch("https://lrclib.net/api/get?" + q.toString(), { headers: { Accept: "application/json" } })
+            .then(function (r) { if (!r.ok) throw new Error("nf"); return r.json(); })
+            .then(function (j) {
+              if (state.lyricsFor !== forId) return;
+              if (j && j.syncedLyrics) {
+                state.lines = parseLRC(j.syncedLyrics);
+                if (!state.lines.length) setLyricNote("No synced lyrics for this track.");
+              } else if (j && j.plainLyrics) {
+                state.lines = [];
+                setLyricNote(j.plainLyrics.split("\n").filter(Boolean).slice(0, 3).join("  ·  ") || "No synced lyrics for this track.");
+              } else {
+                setLyricNote("No synced lyrics for this track.");
+              }
+            })
+            .catch(function () {
+              if (state.lyricsFor !== forId) return;
+              var q2 = new URLSearchParams({ track_name: item.name || "", artist_name: artist });
+              fetch("https://lrclib.net/api/search?" + q2.toString(), { headers: { Accept: "application/json" } })
+                .then(function (r) { return r.ok ? r.json() : []; })
+                .then(function (arr) {
+                  if (state.lyricsFor !== forId) return;
+                  var hit = null;
+                  if (Array.isArray(arr)) {
+                    for (var i = 0; i < arr.length; i++) if (arr[i].syncedLyrics) { hit = arr[i]; break; }
+                  }
+                  if (hit) { state.lines = parseLRC(hit.syncedLyrics); if (!state.lines.length) setLyricNote("No synced lyrics for this track."); }
+                  else setLyricNote("No synced lyrics for this track.");
+                })
+                .catch(function () { if (state.lyricsFor === forId) setLyricNote("No synced lyrics for this track."); });
+            });
+        }
+        function setLyricNote(msg) {
+          $("#lyrPrev").textContent = "";
+          $("#lyrNext").textContent = "";
+          var cur = $("#lyrCur");
+          cur.textContent = msg;
+          cur.className = "lyr note";
+        }
+        function renderLyrics() {
+          if (!state.lines.length) return;
+          var p = nowProgress();
+          var idx = -1, i;
+          for (i = 0; i < state.lines.length; i++) {
+            if (state.lines[i].t <= p) idx = i; else break;
+          }
+          if (idx === state.lineIdx) return;
+          state.lineIdx = idx;
+          var cur = $("#lyrCur");
+          cur.className = "lyr cur";
+          $("#lyrPrev").textContent = idx > 0 ? state.lines[idx - 1].text : "";
+          cur.textContent = idx >= 0 ? state.lines[idx].text : state.lines[0].text;
+          $("#lyrNext").textContent = idx + 1 < state.lines.length ? state.lines[idx + 1].text : "";
+        }
+
+        /* ============ rendering ============ */
+        function fmt(ms) {
+          var s = Math.max(0, Math.floor(ms / 1000));
+          return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2);
+        }
+        function renderTrack() {
+          $("#trackTitle").textContent = state.title || "Nothing playing";
+          $("#trackArtist").textContent = state.artist || "—";
+          $("#trackAlbum").textContent = state.album || "";
+          var img = $("#labelArt"), note = $("#labelNote");
+          if (state.art) {
+            if (img.getAttribute("src") !== state.art) img.setAttribute("src", state.art);
+            img.style.display = "block"; note.style.display = "none";
+          } else {
+            img.style.display = "none"; note.style.display = "block";
+          }
+          $("#deviceName").textContent = state.deviceName ? "on " + state.deviceName : "";
+          renderPlayState();
+          $("#shuffleBtn").classList.toggle("on", state.shuffle);
+          $("#repeatBtn").classList.toggle("on", state.repeat !== "off");
+          var vol = $("#vol");
+          if (document.activeElement !== vol) {
+            vol.value = state.volume;
+            vol.style.setProperty("--fill", state.volume + "%");
+          }
+        }
+        function renderPlayState() {
+          $("#vinyl").classList.toggle("spinning", state.playing);
+          $("#deck").classList.toggle("playing", state.playing);
+          $("#playIcon").style.display = state.playing ? "none" : "block";
+          $("#pauseIcon").style.display = state.playing ? "block" : "none";
+        }
+        function setConnectedUI(on) {
+          document.body.classList.toggle("disconnected", !on);
+          $("#connBox").classList.toggle("on", on);
+          $("#connText").textContent = on ? "Spotify connected" : "Not connected";
+        }
+
+        /* tick: progress, seek bar, ring, lyrics */
+        setInterval(function () {
+          if (!state.duration) return;
+          var p = nowProgress();
+          if (!state.seeking) {
+            var seek = $("#seek");
+            seek.value = Math.round((p / state.duration) * 1000);
+            seek.style.setProperty("--fill", (p / state.duration) * 100 + "%");
+          }
+          $("#tCur").textContent = fmt(p);
+          $("#tDur").textContent = fmt(state.duration);
+          $("#ringProg").style.strokeDashoffset = String(301.6 * (1 - p / state.duration));
+          renderLyrics();
+          if (p >= state.duration && state.playing) poll();
+        }, 250);
+
+        /* ============ controls ============ */
+        function needConnection() {
+          if (state.access) return false;
+          toast("Connect Spotify first — tap Settings to add your Client ID.");
+          openSheet();
+          return true;
+        }
+        function getDevices() {
+          return api("/me/player/devices").then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (j) { return j && j.devices ? j.devices : []; })
+            .catch(function () { return []; });
+        }
+        function play() {
+          if (needConnection()) return;
+          api("/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : ""), { method: "PUT" })
+            .then(function (r) {
+              if (r.status === 403) { toast("Spotify Premium is required for playback control."); return; }
+              if (r.status === 404) {
+                getDevices().then(function (devices) {
+                  if (!devices.length) {
+                    toast("No Spotify device awake. Open the Spotify app on your phone, then tap play again.", 6000);
+                    return;
+                  }
+                  var pick = null, i;
+                  for (i = 0; i < devices.length; i++) if (devices[i].is_active) { pick = devices[i]; break; }
+                  if (!pick) for (i = 0; i < devices.length; i++) if (devices[i].type === "Smartphone") { pick = devices[i]; break; }
+                  if (!pick) pick = devices[0];
+                  api("/me/player", { method: "PUT", body: { device_ids: [pick.id], play: true } })
+                    .then(function () { state.deviceId = pick.id; state.deviceName = pick.name; setTimeout(poll, 700); })
+                    .catch(function () { toast("Could not start playback on " + pick.name + "."); });
+                });
+                return;
+              }
+              state.playing = true; state.baseTs = Date.now();
+              renderPlayState();
+              setTimeout(poll, 700);
+            })
+            .catch(function () { toast("Could not reach Spotify. Check your connection."); });
+        }
+        function pause() {
+          if (needConnection()) return;
+          api("/me/player/pause", { method: "PUT" }).then(function () {
+            state.baseProgress = nowProgress();
+            state.playing = false;
+            renderPlayState();
+            setTimeout(poll, 700);
+          }).catch(function () { toast("Could not reach Spotify."); });
+        }
+        function togglePlay() { state.playing ? pause() : play(); }
+        function skip(path) {
+          if (needConnection()) return;
+          api(path, { method: "POST" }).then(function () { setTimeout(poll, 600); })
+            .catch(function () { toast("Could not reach Spotify."); });
+        }
+
+        $("#playBtn").addEventListener("click", togglePlay);
+        $("#vinyl").addEventListener("click", togglePlay);
+        $("#vinyl").addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); togglePlay(); } });
+        $("#nextBtn").addEventListener("click", function () { skip("/me/player/next"); });
+        $("#prevBtn").addEventListener("click", function () { skip("/me/player/previous"); });
+        $("#shuffleBtn").addEventListener("click", function () {
+          if (needConnection()) return;
+          var next = !state.shuffle;
+          api("/me/player/shuffle?state=" + next, { method: "PUT" }).then(function () {
+            state.shuffle = next; $("#shuffleBtn").classList.toggle("on", next);
+          }).catch(function () {});
+        });
+        $("#repeatBtn").addEventListener("click", function () {
+          if (needConnection()) return;
+          var order = { off: "context", context: "track", track: "off" };
+          var next = order[state.repeat] || "context";
+          api("/me/player/repeat?state=" + next, { method: "PUT" }).then(function () {
+            state.repeat = next;
+            $("#repeatBtn").classList.toggle("on", next !== "off");
+            toast(next === "off" ? "Repeat off" : next === "context" ? "Repeat all" : "Repeat one");
+          }).catch(function () {});
+        });
+
+        var seekEl = $("#seek");
+        seekEl.addEventListener("input", function () {
+          state.seeking = true;
+          seekEl.style.setProperty("--fill", (seekEl.value / 10) + "%");
+          if (state.duration) $("#tCur").textContent = fmt((seekEl.value / 1000) * state.duration);
+        });
+        seekEl.addEventListener("change", function () {
+          state.seeking = false;
+          if (needConnection() || !state.duration) return;
+          var ms = Math.round((seekEl.value / 1000) * state.duration);
+          api("/me/player/seek?position_ms=" + ms, { method: "PUT" }).then(function () {
+            state.baseProgress = ms; state.baseTs = Date.now();
+            setTimeout(poll, 600);
+          }).catch(function () {});
+        });
+
+        var volEl = $("#vol");
+        var volDebounce = null;
+        volEl.addEventListener("input", function () {
+          volEl.style.setProperty("--fill", volEl.value + "%");
+          if (!state.access) return;
+          clearTimeout(volDebounce);
+          var v = volEl.value;
+          volDebounce = setTimeout(function () {
+            api("/me/player/volume?volume_percent=" + v, { method: "PUT" }).catch(function () {});
+          }, 220);
+        });
+
+        /* speed switch */
+        function setSpeed(rpm) {
+          $("#vinyl").style.animationDuration = rpm === 45 ? "1.333s" : "1.8s";
+          $("#spd33").classList.toggle("on", rpm === 33);
+          $("#spd45").classList.toggle("on", rpm === 45);
+        }
+        $("#spd33").addEventListener("click", function () { setSpeed(33); });
+        $("#spd45").addEventListener("click", function () { setSpeed(45); });
+
+        /* ============ settings sheet ============ */
+        function openSheet() { $("#sheet").classList.add("open"); }
+        function closeSheet() { $("#sheet").classList.remove("open"); }
+        $("#settingsBtn").addEventListener("click", openSheet);
+        $("#openSettingsMain").addEventListener("click", openSheet);
+        $("#sheetClose").addEventListener("click", closeSheet);
+        $("#sheet").addEventListener("click", function (e) { if (e.target === this) closeSheet(); });
+
+        function syncClientIdUI() {
+          $("#clientIdInput").value = state.clientId;
+          var has = !!state.clientId;
+          $("#connectMainBtn").disabled = !has;
+          $("#connectSettingsBtn").disabled = !has;
+          $("#connectHint").textContent = has
+            ? "Client ID saved. Tap Connect Spotify to log in."
+            : "Add your Client ID in Settings first — then this Connect button lights up.";
+        }
+        $("#saveClientId").addEventListener("click", function () {
+          var v = $("#clientIdInput").value.trim();
+          if (v.length < 16) { toast("That doesn't look like a Client ID — check the Spotify dashboard."); return; }
+          state.clientId = v;
+          SS.set("vp_client_id", v);
+          syncClientIdUI();
+          toast("Client ID saved. Now tap Connect Spotify.");
+        });
+        $("#connectMainBtn").addEventListener("click", startLogin);
+        $("#connectSettingsBtn").addEventListener("click", startLogin);
+        $("#disconnectBtn").addEventListener("click", function () { disconnect(); closeSheet(); });
+
+        function copyUri(inputId) {
+          var input = $("#" + inputId);
+          var done = function () { toast("Redirect URI copied. Paste it into your Spotify app settings."); };
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(input.value).then(done).catch(function () {
+              input.select(); try { document.execCommand("copy"); done(); } catch (e) { toast("Copy failed — long-press the address to copy it."); }
+            });
+          } else {
+            input.select(); try { document.execCommand("copy"); done(); } catch (e) { toast("Copy failed — long-press the address to copy it."); }
+          }
+        }
+        $("#copyUriMain").addEventListener("click", function () { copyUri("redirectUriMain"); });
+        $("#copyUriSettings").addEventListener("click", function () { copyUri("redirectUriSettings"); });
+
+        /* ============ posture ============ */
+        function applyPosture() {
+          var eff = state.postureMode === "auto" ? state.posture : state.postureMode;
+          document.body.setAttribute("data-posture", eff);
+          $("#postureBadge").textContent = eff === "flat" ? "FLAT" : "FLEX · 50/50";
+        }
+        if (navigator.devicePosture) {
+          state.posture = navigator.devicePosture.type === "folded" ? "flex" : "flat";
+          navigator.devicePosture.addEventListener("change", function () {
+            state.posture = navigator.devicePosture.type === "folded" ? "flex" : "flat";
+            applyPosture();
+          });
+        }
+        $("#postureSeg").addEventListener("click", function (e) {
+          var b = e.target.closest("button[data-mode]");
+          if (!b) return;
+          state.postureMode = b.getAttribute("data-mode");
+          var btns = this.querySelectorAll("button");
+          for (var i = 0; i < btns.length; i++) btns[i].classList.toggle("on", btns[i] === b);
+          applyPosture();
+        });
+
+        /* ============ fullscreen + portrait lock ============ */
+        function goFullscreen() {
+          var el = document.documentElement;
+          var req = el.requestFullscreen ? el.requestFullscreen() : null;
+          if (req && req.then) {
+            req.then(function () {
+              if (screen.orientation && screen.orientation.lock) {
+                screen.orientation.lock("portrait").catch(function () {});
+              }
+            }).catch(function () { toast("Fullscreen isn't available here — the layout is still portrait-sized."); });
+          } else {
+            toast("Fullscreen isn't available in this browser.");
+          }
+        }
+        $("#fsBtn").addEventListener("click", goFullscreen);
+        $("#fsBtn2").addEventListener("click", goFullscreen);
+
+        /* ============ boot: handle Spotify redirect, then poll ============ */
+        function boot() {
+          syncClientIdUI();
+          applyPosture();
+          var params = new URLSearchParams(window.location.search);
+          var code = params.get("code");
+          var err = params.get("error");
+          if (err) {
+            toast("Spotify login didn't complete (" + err + "). Tap Connect to try again.", 6000);
+            history.replaceState({}, "", REDIRECT_URI);
+          }
+          if (code) {
+            history.replaceState({}, "", REDIRECT_URI);
+            exchangeCode(code).then(function (ok) {
+              if (ok) { setConnectedUI(true); startPolling(); }
+            });
+            return;
+          }
+          if (state.access) {
+            ensureToken().then(function (ok) {
+              if (ok) { setConnectedUI(true); startPolling(); }
+              else setConnectedUI(false);
+            });
+          }
+        }
+        document.addEventListener("visibilitychange", function () {
+          if (!document.hidden && state.access) poll();
+        });
+        boot();
+      })();
+    </script>
+  </body>
+</html>
