@@ -168,32 +168,57 @@
       }
       .iconbtn svg { width: 19px; height: 19px; }
 
-      /* ---------- track meta + lyrics ---------- */
-      .trackmeta { text-align: center; margin-top: 2px; }
-      .trackmeta h1 {
-        margin: 0; font-size: clamp(21px, 6vw, 30px); font-weight: 800; line-height: 1.12;
-        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      /* ---------- top half split: album 1/3 left, song + lyrics 2/3 right ---------- */
+      .album-col {
+        flex: 0 0 auto; width: calc((100% - 18px) / 3); min-width: 0;
+        display: flex; flex-direction: column;
+        padding-right: 16px; border-right: 1px solid var(--line);
       }
-      .trackmeta .artist { margin: 4px 0 0; font-size: clamp(14px, 4vw, 17px); font-weight: 600; color: var(--brass); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .trackmeta .album { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .album-art-wrap {
+        width: min(100%, 24vh); aspect-ratio: 1; border-radius: 10px; overflow: hidden;
+        background: var(--panel-2); border: 1px solid var(--line);
+        box-shadow: 0 8px 20px rgba(46, 36, 14, 0.18);
+        display: grid; place-items: center; flex: 0 0 auto;
+      }
+      .album-art-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .album-art-note { width: 36%; height: 36%; color: var(--faint); }
+      .album-name {
+        margin: 10px 0 0; font-size: 13.5px; font-weight: 700; line-height: 1.3; color: var(--ink);
+        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+      }
+      .album-name:empty { display: none; }
+      .album-artist-name {
+        margin: 3px 0 0; font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--brass);
+        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+      }
+      .song-col { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+      .song-title {
+        margin: 0; font-size: clamp(20px, 5.6vw, 29px); font-weight: 800; line-height: 1.15;
+        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+      }
 
       .lyrics {
-        flex: 1; min-height: 0;
-        display: flex; flex-direction: column; align-items: center; justify-content: center;
-        text-align: center; gap: 10px; padding: 6px 4px;
+        flex: 1; min-height: 0; width: 100%;
+        display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+        text-align: left; gap: 8px; padding: 8px 0 2px;
       }
-      .lyr { margin: 0; max-width: 34ch; transition: opacity .35s ease, transform .35s ease; }
+      .lyr { margin: 0; max-width: 100%; transition: opacity .35s ease, transform .35s ease; }
       .lyr.prev, .lyr.next { font-size: clamp(13px, 3.8vw, 16px); font-weight: 500; color: var(--faint); line-height: 1.35; }
       .lyr.cur {
-        font-size: clamp(22px, 6.4vw, 32px); font-weight: 700; line-height: 1.25; color: var(--ink);
+        font-size: clamp(20px, 6vw, 30px); font-weight: 700; line-height: 1.25; color: var(--ink);
       }
-      .lyr.note { font-size: clamp(14px, 4vw, 17px); font-weight: 500; color: var(--muted); line-height: 1.45; max-width: 32ch; }
+      .lyr.note { font-size: clamp(14px, 4vw, 17px); font-weight: 500; color: var(--muted); line-height: 1.45; max-width: 100%; }
+      @media (max-width: 480px) {
+        .album-col { padding-right: 12px; }
+        .album-name { font-size: 12.5px; margin-top: 8px; }
+        .album-artist-name { font-size: 11.5px; }
+      }
 
       /* ---------- connect view ---------- */
       #connectView { flex: 1; min-height: 0; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 8px 0 6px; }
       body.disconnected #connectView { display: flex; }
       body.disconnected #playView { display: none; }
-      #playView { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+      #playView { flex: 1; min-height: 0; display: flex; flex-direction: row; gap: 18px; padding-top: 6px; }
       #connectView .btn.spotify { min-height: 52px; padding: 0 30px; font-size: 16px; border-radius: 999px; }
       .uri-box { display: flex; gap: 8px; align-items: stretch; }
       .uri-box input {
@@ -524,15 +549,21 @@
         </div>
 
         <div id="playView">
-          <div class="trackmeta">
-            <h1 id="trackTitle">Nothing playing</h1>
-            <p class="artist" id="trackArtist">—</p>
-            <p class="album" id="trackAlbum"></p>
-          </div>
-          <div class="lyrics" id="lyricsBox" aria-live="polite">
-            <p class="lyr prev" id="lyrPrev"></p>
-            <p class="lyr cur" id="lyrCur">Lyrics will appear here, one line at a time.</p>
-            <p class="lyr next" id="lyrNext"></p>
+          <aside class="album-col" aria-label="Album">
+            <div class="album-art-wrap">
+              <img id="albumArt" alt="Album artwork" style="display:none;" />
+              <svg class="album-art-note" id="albumArtNote" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 18.5a3.5 3.5 0 1 1-2-3.16V5.6c0-.4.27-.76.65-.87l10-2.5A1 1 0 0 1 19 3.2v11.3a3.5 3.5 0 1 1-2-3.16V6.07l-8 2v10.43z"/></svg>
+            </div>
+            <p class="album-name" id="trackAlbum"></p>
+            <p class="album-artist-name" id="trackArtist">—</p>
+          </aside>
+          <div class="song-col">
+            <h1 class="song-title" id="trackTitle">Nothing playing</h1>
+            <div class="lyrics" id="lyricsBox" aria-live="polite">
+              <p class="lyr prev" id="lyrPrev"></p>
+              <p class="lyr cur" id="lyrCur">Lyrics will appear here, one line at a time.</p>
+              <p class="lyr next" id="lyrNext"></p>
+            </div>
           </div>
         </div>
 
@@ -1026,11 +1057,22 @@
           $("#trackArtist").textContent = state.artist || "—";
           $("#trackAlbum").textContent = state.album || "";
           var img = $("#labelArt"), note = $("#labelNote");
+          var topImg = $("#albumArt"), topNote = $("#albumArtNote");
           if (state.art) {
             if (img.getAttribute("src") !== state.art) img.setAttribute("src", state.art);
             img.style.display = "block"; note.style.display = "none";
+            if (topImg) {
+              if (topImg.getAttribute("src") !== state.art) topImg.setAttribute("src", state.art);
+              topImg.alt = state.album ? state.album + " artwork" : "Album artwork";
+              topImg.style.display = "block";
+              if (topNote) topNote.style.display = "none";
+            }
           } else {
             img.style.display = "none"; note.style.display = "block";
+            if (topImg) {
+              topImg.style.display = "none";
+              if (topNote) topNote.style.display = "block";
+            }
           }
           $("#deviceName").textContent = state.deviceName ? "on " + state.deviceName : "";
           renderPlayState();
