@@ -32,6 +32,16 @@
         --danger: #b3402e;
         --ok: #4c7a3f;
         --shadow: 0 18px 44px rgba(46, 36, 14, 0.28);
+        --wood-base: #b0824f;
+        --wood-light: #cfa06c;
+        --wood-mid: #a67a46;
+        --wood-dark: #7d5527;
+        --wood-deep: #5d3c17;
+        --wood-ink: #2e1c09;
+        --wood-muted: rgba(46, 28, 9, 0.78);
+        --wood-faint: rgba(46, 28, 9, 0.55);
+        --wood-groove: rgba(43, 24, 4, 0.42);
+        --wood-rim: rgba(255, 236, 196, 0.42);
       }
       @media (prefers-color-scheme: dark) {
         :root {
@@ -51,6 +61,16 @@
           --danger: #e07a5f;
           --ok: #9bc48a;
           --shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+          --wood-base: #8a5f30;
+          --wood-light: #a87a45;
+          --wood-mid: #7c5226;
+          --wood-dark: #5f3d1a;
+          --wood-deep: #3f270e;
+          --wood-ink: #f7e8c9;
+          --wood-muted: rgba(247, 232, 201, 0.82);
+          --wood-faint: rgba(247, 232, 201, 0.58);
+          --wood-groove: rgba(18, 9, 1, 0.55);
+          --wood-rim: rgba(255, 236, 196, 0.28);
         }
       }
       * { box-sizing: border-box; }
@@ -90,11 +110,39 @@
       }
       #topHalf { background: var(--bg); padding: max(10px, env(safe-area-inset-top)) 20px 10px; }
       #bottomHalf {
-        background: linear-gradient(180deg, var(--deck), var(--panel-2));
-        border-top: 2px solid var(--deck-edge);
+        /* Wooden turntable base — layered grain, plank seams and knots,
+           all in CSS so the deck reads as real timber in both schemes. */
+        --ink: var(--wood-ink);
+        --muted: var(--wood-muted);
+        --faint: var(--wood-faint);
+        --line: var(--wood-groove);
+        color: var(--wood-ink);
+        background-color: var(--wood-base);
+        background-image:
+          linear-gradient(180deg, rgba(255, 244, 214, 0.18) 0%, transparent 14%, rgba(0, 0, 0, 0.10) 62%, rgba(0, 0, 0, 0.28) 100%),
+          radial-gradient(ellipse 90px 22px at 18% 38%, rgba(74, 44, 12, 0.20) 0%, rgba(74, 44, 12, 0.07) 42%, transparent 68%),
+          radial-gradient(ellipse 120px 26px at 84% 71%, rgba(74, 44, 12, 0.16) 0%, rgba(74, 44, 12, 0.05) 45%, transparent 70%),
+          radial-gradient(ellipse 54px 13px at 63% 22%, rgba(60, 34, 7, 0.18) 0%, transparent 62%),
+          repeating-linear-gradient(91deg, rgba(58, 33, 7, 0.13) 0 1px, transparent 1px 6px, rgba(255, 232, 182, 0.07) 6px 7px, transparent 7px 13px, rgba(58, 33, 7, 0.06) 13px 14px, transparent 14px 23px),
+          repeating-linear-gradient(178.4deg, var(--wood-light) 0 18px, var(--wood-mid) 18px 37px, var(--wood-base) 37px 55px, var(--wood-mid) 55px 74px),
+          linear-gradient(90deg, var(--wood-dark), var(--wood-light) 26%, var(--wood-mid) 52%, var(--wood-light) 78%, var(--wood-dark));
+        border-top: 3px solid var(--wood-deep);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 240, 205, 0.45),
+          inset 0 10px 22px rgba(255, 240, 205, 0.10),
+          inset 0 -18px 30px rgba(28, 15, 2, 0.22);
         container-type: size;
         padding: 8px 18px max(10px, env(safe-area-inset-bottom));
       }
+      /* faint plank seams running across the base */
+      #bottomHalf::before {
+        content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+        background:
+          linear-gradient(90deg, transparent 0, rgba(40, 22, 3, 0.16) 33.2%, rgba(255, 238, 200, 0.10) 33.45%, transparent 33.8%),
+          linear-gradient(90deg, transparent 0, rgba(40, 22, 3, 0.13) 66.4%, rgba(255, 238, 200, 0.08) 66.65%, transparent 67%);
+        opacity: 0.7;
+      }
+      #bottomHalf .deck { position: relative; z-index: 1; }
       .hinge {
         background: linear-gradient(90deg, transparent, var(--brass) 30%, var(--brass) 70%, transparent);
         opacity: 0.55;
@@ -175,6 +223,16 @@
         display: grid; place-items: center;
       }
       .platter { position: relative; width: min(76vw, 58cqh, 380px); aspect-ratio: 1; }
+      /* shallow circular recess the platter sits in, carved into the wood */
+      .platter::before {
+        content: ""; position: absolute; inset: -7.5%; border-radius: 50%;
+        background: radial-gradient(circle, rgba(30, 16, 2, 0.30) 0 62%, rgba(30, 16, 2, 0.16) 72%, transparent 78%);
+        box-shadow:
+          inset 0 3px 10px rgba(20, 10, 1, 0.45),
+          inset 0 -2px 5px rgba(255, 238, 200, 0.16),
+          0 1px 0 rgba(255, 238, 200, 0.14);
+        pointer-events: none;
+      }
       .ring { position: absolute; inset: -4.5%; transform: rotate(-90deg); pointer-events: none; }
       .ring .track { stroke: var(--line); }
       .ring .prog { stroke: var(--brass); transition: stroke-dashoffset .3s linear; }
@@ -211,59 +269,153 @@
         transition: transform 1.4s cubic-bezier(.6,.05,.3,1);
       }
       .deck.playing .tonearm { transform: rotate(-3deg); }
-      .tonearm .base { fill: var(--panel-2); stroke: var(--deck-edge); }
+      .tonearm .base { fill: var(--wood-dark); stroke: rgba(30, 16, 2, 0.55); }
       .tonearm .tube { stroke: #8d8574; stroke-width: 5; stroke-linecap: round; }
       .tonearm .shell { fill: var(--brass); }
       .power-dot {
         position: absolute; left: 2%; bottom: 4%; display: flex; align-items: center; gap: 6px;
-        font-family: "IBM Plex Mono", monospace; font-size: 10px; letter-spacing: 0.1em; color: var(--muted);
+        font-family: "IBM Plex Mono", monospace; font-size: 10px; letter-spacing: 0.12em; color: var(--wood-muted);
+        text-shadow: 0 1px 0 var(--wood-rim), 0 -1px 1px rgba(20, 10, 1, 0.35);
       }
-      .power-dot i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); display: block; }
-      .deck.playing .power-dot i { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
-      .speedbox { position: absolute; right: 1%; bottom: 3%; display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+      .power-dot i {
+        width: 8px; height: 8px; border-radius: 50%; background: var(--wood-faint); display: block;
+        box-shadow: inset 0 1px 3px rgba(20, 10, 1, 0.65), 0 1px 0 var(--wood-rim);
+      }
+      .deck.playing .power-dot i { background: var(--danger); box-shadow: 0 0 8px var(--danger), inset 0 1px 2px rgba(0,0,0,0.4); }
+      /* speed selector: a slot routed into the wood */
+      .speedbox {
+        position: absolute; right: 1%; bottom: 3%; display: flex; border-radius: 9px; overflow: hidden;
+        background: var(--wood-groove);
+        border: 1px solid rgba(25, 13, 1, 0.55);
+        box-shadow:
+          inset 0 3px 8px rgba(18, 9, 0, 0.68),
+          inset 0 -1px 0 rgba(255, 238, 200, 0.10),
+          0 1px 0 var(--wood-rim);
+      }
       .speedbox button {
-        min-height: 36px; min-width: 44px; border: 0; background: transparent; color: var(--muted);
-        font-family: "IBM Plex Mono", monospace; font-size: 12px; font-weight: 500; padding: 0 8px;
+        min-height: 36px; min-width: 44px; border: 0; background: transparent; color: var(--wood-muted);
+        font-family: "IBM Plex Mono", monospace; font-size: 12px; font-weight: 600; padding: 0 8px;
+        text-shadow: 0 1px 0 rgba(20, 10, 1, 0.25);
       }
-      .speedbox button.on { background: var(--btn); color: var(--btn-ink); }
+      .speedbox button.on {
+        background: linear-gradient(180deg, rgba(18, 9, 0, 0.42), rgba(18, 9, 0, 0.28));
+        color: var(--wood-ink);
+        box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.62), inset 0 -1px 0 rgba(255, 238, 200, 0.12);
+      }
+      .speedbox button:active { box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.7); }
 
-      .transport { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 2px 0 0; }
+      .transport { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 4px 0 0; }
+      /* Controls pressed into the wood: each button sits in a carved
+         circular well — dark inner shadow at the top where the wood
+         cuts in, a pale rim of light along the bottom edge, and the
+         face itself recessed below the surface of the base. */
       .tbtn {
         width: 48px; height: 48px; min-height: 48px; border-radius: 50%;
-        border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+        border: 1px solid rgba(25, 13, 1, 0.58);
+        background:
+          radial-gradient(circle at 38% 30%, rgba(255, 238, 200, 0.10), transparent 52%),
+          linear-gradient(180deg, rgba(20, 10, 1, 0.34), rgba(20, 10, 1, 0.16) 55%, rgba(255, 238, 200, 0.06));
+        background-color: var(--wood-dark);
+        color: var(--wood-ink);
         display: grid; place-items: center; padding: 0; position: relative;
+        box-shadow:
+          inset 0 4px 9px rgba(15, 7, 0, 0.72),
+          inset 0 -3px 5px rgba(255, 238, 200, 0.16),
+          inset 2px 0 5px rgba(15, 7, 0, 0.28),
+          inset -2px 0 5px rgba(15, 7, 0, 0.28),
+          0 1px 0 var(--wood-rim),
+          0 -1px 2px rgba(20, 10, 1, 0.35);
+        transition: box-shadow .12s ease, transform .12s ease;
       }
-      .tbtn svg { width: 21px; height: 21px; }
+      .tbtn svg { width: 21px; height: 21px; filter: drop-shadow(0 1px 0 rgba(255, 238, 200, 0.14)) drop-shadow(0 -1px 1px rgba(15, 7, 0, 0.35)); }
       .tbtn.small { width: 42px; height: 42px; min-height: 42px; }
       .tbtn.small svg { width: 17px; height: 17px; }
-      .tbtn.on { color: var(--brass); border-color: var(--brass); }
-      .tbtn.on::after { content: ""; position: absolute; bottom: 5px; width: 4px; height: 4px; border-radius: 50%; background: var(--brass); }
+      .tbtn:active {
+        transform: translateY(1px);
+        box-shadow:
+          inset 0 6px 12px rgba(15, 7, 0, 0.82),
+          inset 0 -2px 4px rgba(255, 238, 200, 0.10),
+          0 1px 0 var(--wood-rim);
+      }
+      .tbtn.on { color: #ffd97a; }
+      .tbtn.on::after {
+        content: ""; position: absolute; bottom: 6px; width: 5px; height: 5px; border-radius: 50%;
+        background: #ffd97a;
+        box-shadow: 0 0 6px rgba(255, 217, 122, 0.85), inset 0 1px 2px rgba(0, 0, 0, 0.45);
+      }
+      /* Play: a brass disc set into a deeper carved well in the wood */
       .playbtn {
         width: 62px; height: 62px; min-height: 62px; border-radius: 50%;
-        border: 0; padding: 0; display: grid; place-items: center;
+        border: 1px solid rgba(25, 13, 1, 0.62); padding: 0; display: grid; place-items: center;
         background: radial-gradient(circle at 34% 28%, var(--brass-bright), var(--brass) 72%);
-        color: #241a04; box-shadow: 0 8px 20px rgba(0,0,0,0.35), inset 0 0 0 2px rgba(0,0,0,0.18);
+        color: #241a04;
+        box-shadow:
+          inset 0 2px 4px rgba(255, 248, 220, 0.45),
+          inset 0 -5px 9px rgba(42, 26, 2, 0.42),
+          inset 0 0 0 2px rgba(0, 0, 0, 0.16),
+          0 1px 0 var(--wood-rim),
+          0 10px 18px rgba(20, 10, 1, 0.38),
+          0 0 0 6px rgba(32, 17, 2, 0.34),
+          0 0 0 7px rgba(255, 238, 200, 0.13),
+          0 0 0 8px rgba(20, 10, 1, 0.16);
+        transition: box-shadow .12s ease, transform .12s ease;
+      }
+      .playbtn:active {
+        transform: translateY(1px);
+        box-shadow:
+          inset 0 3px 8px rgba(42, 26, 2, 0.5),
+          inset 0 -3px 6px rgba(42, 26, 2, 0.35),
+          inset 0 0 0 2px rgba(0, 0, 0, 0.2),
+          0 1px 0 var(--wood-rim),
+          0 5px 10px rgba(20, 10, 1, 0.38),
+          0 0 0 6px rgba(32, 17, 2, 0.38),
+          0 0 0 7px rgba(255, 238, 200, 0.10);
       }
       .playbtn svg { width: 27px; height: 27px; }
 
       .seekrow { display: flex; align-items: center; gap: 10px; padding-top: 2px; }
-      .seekrow time { font-family: "IBM Plex Mono", monospace; font-size: 11.5px; color: var(--muted); min-width: 34px; text-align: center; }
+      .seekrow time {
+        font-family: "IBM Plex Mono", monospace; font-size: 11.5px; color: var(--wood-muted); min-width: 34px; text-align: center;
+        text-shadow: 0 1px 0 var(--wood-rim), 0 -1px 1px rgba(20, 10, 1, 0.3);
+      }
       input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent; height: 36px; flex: 1; min-width: 0; margin: 0; }
+      /* slider track as a groove routed into the wood, brass filling it */
+      #bottomHalf input[type="range"]::-webkit-slider-runnable-track {
+        height: 7px; border-radius: 4px;
+        background: linear-gradient(90deg, var(--brass) var(--fill, 0%), var(--wood-groove) var(--fill, 0%));
+        border: 1px solid rgba(25, 13, 1, 0.45);
+        box-shadow: inset 0 2px 4px rgba(15, 7, 0, 0.65), 0 1px 0 var(--wood-rim);
+      }
       input[type="range"]::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--brass) var(--fill, 0%), var(--line) var(--fill, 0%)); }
+      #bottomHalf input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; margin-top: -7.5px;
+        background: radial-gradient(circle at 35% 30%, var(--brass-bright), var(--brass));
+        box-shadow: inset 0 1px 2px rgba(255, 248, 220, 0.5), inset 0 -2px 4px rgba(42, 26, 2, 0.4), 0 2px 6px rgba(15, 7, 0, 0.55), 0 0 0 3px rgba(32, 17, 2, 0.22);
+        border: 1px solid rgba(25, 13, 1, 0.55);
+      }
       input[type="range"]::-webkit-slider-thumb {
         -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; margin-top: -7.5px;
         background: radial-gradient(circle at 35% 30%, var(--brass-bright), var(--brass));
         box-shadow: 0 1px 5px rgba(0,0,0,0.4); border: 1px solid rgba(0,0,0,0.3);
       }
+      #bottomHalf input[type="range"]::-moz-range-track {
+        height: 7px; border-radius: 4px; background: var(--wood-groove);
+        border: 1px solid rgba(25, 13, 1, 0.45);
+        box-shadow: inset 0 2px 4px rgba(15, 7, 0, 0.65), 0 1px 0 var(--wood-rim);
+      }
       input[type="range"]::-moz-range-track { height: 5px; border-radius: 3px; background: var(--line); }
       input[type="range"]::-moz-range-progress { height: 5px; border-radius: 3px; background: var(--brass); }
+      #bottomHalf input[type="range"]::-moz-range-progress { height: 7px; border-radius: 4px; }
       input[type="range"]::-moz-range-thumb { width: 19px; height: 19px; border-radius: 50%; background: var(--brass); border: 1px solid rgba(0,0,0,0.3); }
 
       .volrow { display: flex; align-items: center; gap: 10px; }
-      .volrow .vic { color: var(--muted); display: grid; place-items: center; width: 24px; flex: 0 0 auto; }
-      .volrow .vic svg { width: 18px; height: 18px; }
+      .volrow .vic { color: var(--wood-muted); display: grid; place-items: center; width: 24px; flex: 0 0 auto; }
+      .volrow .vic svg { width: 18px; height: 18px; filter: drop-shadow(0 1px 0 var(--wood-rim)); }
       .volrow input[type="range"] { height: 30px; }
-      .device-name { font-size: 11px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 38%; }
+      .device-name {
+        font-size: 11px; color: var(--wood-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 38%;
+        text-shadow: 0 1px 0 var(--wood-rim);
+      }
 
       /* ---------- settings sheet ---------- */
       #sheet {
