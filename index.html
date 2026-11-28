@@ -222,13 +222,21 @@
         display: grid; place-items: center;
       }
       .platter { position: relative; width: min(54vw, 84cqh, 380px); aspect-ratio: 1; }
-      /* Right-hand control column: transport keys, volume knob, then
-         the seek bar at the bottom, under the controls. */
+      /* Right-hand control column: the volume and seek knobs side by
+         side at the top, then — grouped at the bottom — the transport
+         keys sitting directly above the song slider. */
       .sidecol {
         flex: 0 1 308px; min-width: 0; display: flex; flex-direction: column;
-        align-items: center; justify-content: center; gap: 16px; padding: 4px 0;
+        align-items: center; justify-content: flex-start; gap: 14px; padding: 4px 0;
       }
-      .sidecol .seekrow { width: 100%; margin-top: auto; }
+      .knobs-row {
+        display: flex; flex-direction: row; align-items: flex-start; justify-content: center;
+        gap: 22px; width: 100%;
+      }
+      .bottom-controls {
+        width: 100%; margin-top: auto; display: flex; flex-direction: column; gap: 8px;
+      }
+      .bottom-controls .seekrow { width: 100%; }
       /* shallow circular recess the platter sits in, carved into the wood */
       .platter::before {
         content: ""; position: absolute; inset: -7.5%; border-radius: 50%;
@@ -379,16 +387,18 @@
       input[type="range"]::-moz-range-progress { height: 5px; border-radius: 3px; background: var(--brass); }
       input[type="range"]::-moz-range-thumb { width: 15px; height: 15px; border-radius: 50%; background: var(--brass); border: 1px solid rgba(0,0,0,0.3); }
 
-      /* Volume: a rotary knob in the right-hand control column,
-         seated in a circular well routed into the wood. Tick marks
-         ring the well; the dial turns from -135deg (silent) to
-         +135deg (full). Drag round it, scroll on it, or focus it
-         and use the arrow keys. */
+      /* Volume and seek: a pair of rotary knobs side by side in the
+         right-hand control column, each seated in a circular well
+         routed into the wood. Tick marks ring the well and a brass
+         pointer marks the dial, which turns from -135deg to
+         +135deg. Drag round a knob, scroll on it, or focus it and
+         use the arrow keys. Volume sweeps 0-100%; seek scrubs
+         through the song. */
       .volknob-wrap {
         flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
         padding: 0 2px;
       }
-      .volknob {
+      .knob {
         position: relative; width: 66px; height: 66px; border-radius: 50%;
         background: radial-gradient(circle, rgba(20, 10, 1, 0.38) 0 58%, rgba(20, 10, 1, 0.20) 72%, transparent 78%);
         box-shadow:
@@ -397,9 +407,9 @@
           0 1px 0 var(--wood-rim);
         touch-action: none; cursor: grab; outline: none;
       }
-      .volknob:active { cursor: grabbing; }
-      .volknob:focus-visible { box-shadow: inset 0 3px 9px rgba(20, 10, 1, 0.5), 0 0 0 2px var(--brass); }
-      .volknob::before {
+      .knob:active { cursor: grabbing; }
+      .knob:focus-visible { box-shadow: inset 0 3px 9px rgba(20, 10, 1, 0.5), 0 0 0 2px var(--brass); }
+      .knob::before {
         content: ""; position: absolute; inset: -8px; border-radius: 50%; pointer-events: none;
         background: repeating-conic-gradient(from -135deg, rgba(43, 24, 4, 0.6) 0deg 2deg, transparent 2deg 27deg);
         -webkit-mask: radial-gradient(circle, transparent 63%, #000 64%, #000 74%, transparent 75%);
@@ -434,9 +444,10 @@
       @media (max-width: 600px) {
         .deck-row { flex-direction: column; gap: 6px; }
         .platter { width: min(58vw, 34cqh, 300px); }
-        .sidecol { flex: 0 0 auto; width: 100%; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 10px 18px; padding: 0; }
-        .sidecol .seekrow { margin-top: 0; }
-        .volknob { width: 58px; height: 58px; }
+        .sidecol { flex: 0 0 auto; width: 100%; flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; gap: 8px; padding: 0; }
+        .knobs-row { gap: 18px; }
+        .bottom-controls { margin-top: 0; }
+        .knob { width: 58px; height: 58px; }
       }
       .device-name {
         font-size: 11px; color: var(--wood-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
@@ -555,6 +566,25 @@
           </div>
 
           <div class="sidecol">
+          <div class="knobs-row">
+            <div class="volknob-wrap">
+              <div class="knob" id="volKnob" role="slider" tabindex="0" aria-label="Volume"
+                   aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-valuetext="50 percent">
+                <div class="knob-dial"><span class="knob-pointer"></span></div>
+              </div>
+              <span class="vol-label">VOLUME · <span id="volPct">50%</span></span>
+            </div>
+            <div class="volknob-wrap">
+              <div class="knob" id="seekKnob" role="slider" tabindex="0" aria-label="Seek through song"
+                   aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0 percent through song">
+                <div class="knob-dial"><span class="knob-pointer"></span></div>
+              </div>
+              <span class="vol-label">SEEK · <span id="seekPct">0%</span></span>
+            </div>
+          </div>
+          <span class="device-name" id="deviceName"></span>
+
+          <div class="bottom-controls">
           <div class="transport">
             <button class="tbtn small" id="shuffleBtn" aria-label="Shuffle" type="button">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="M4 4l5 5"/></svg>
@@ -574,19 +604,11 @@
             </button>
           </div>
 
-          <div class="volknob-wrap">
-            <div class="volknob" id="volKnob" role="slider" tabindex="0" aria-label="Volume"
-                 aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-valuetext="50 percent">
-              <div class="knob-dial"><span class="knob-pointer"></span></div>
-            </div>
-            <span class="vol-label">VOLUME · <span id="volPct">50%</span></span>
-          </div>
-          <span class="device-name" id="deviceName"></span>
-
           <div class="seekrow">
             <time id="tCur">0:00</time>
             <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Seek" />
             <time id="tDur">0:00</time>
+          </div>
           </div>
           </div>
           </div>
@@ -1014,6 +1036,7 @@
           $("#shuffleBtn").classList.toggle("on", state.shuffle);
           $("#repeatBtn").classList.toggle("on", state.repeat !== "off");
           if (!volDragging) renderVolume();
+          if (!seekScrubbing) renderSeekKnob();
         }
         function renderPlayState() {
           $("#vinyl").classList.toggle("spinning", state.playing);
@@ -1037,7 +1060,10 @@
             seek.value = Math.round((p / state.duration) * 1000);
             seek.style.setProperty("--fill", (p / state.duration) * 100 + "%");
           }
-          $("#tCur").textContent = fmt(p);
+          if (!seekScrubbing) {
+            $("#tCur").textContent = fmt(p);
+            renderSeekKnob();
+          }
           $("#tDur").textContent = fmt(state.duration);
           if (p >= state.duration && state.playing) poll();
         }, 250);
@@ -1204,6 +1230,115 @@
           setVolume(state.volume + step);
         });
 
+        /* ============ seek knob ============
+           The volume knob's twin, so the volume knob doesn't sit
+           alone: same routed well, tick marks and brass pointer,
+           sweeping -135deg to +135deg for 0-100% through the song.
+           Turning it scrubs — the slider and the time readout follow
+           the turn, and the Spotify seek is sent when the drag ends
+           (wheel and key turns send once the turning settles). */
+        var seekKnob = $("#seekKnob");
+        var seekKnobDragging = false;
+        var seekScrubbing = false;
+        var seekScrubPct = 0;
+        var seekCommitTimer = null;
+        function renderSeekKnob() {
+          if (!seekKnob) return;
+          var pct = seekScrubbing ? seekScrubPct
+            : (state.duration ? (nowProgress() / state.duration) * 100 : 0);
+          pct = Math.max(0, Math.min(100, pct));
+          seekKnob.style.setProperty("--ang", (-135 + pct * 2.7) + "deg");
+          seekKnob.setAttribute("aria-valuenow", String(Math.round(pct)));
+          seekKnob.setAttribute("aria-valuetext", Math.round(pct) + " percent through song");
+          var sp = $("#seekPct");
+          if (sp) sp.textContent = Math.round(pct) + "%";
+        }
+        function currentSeekPct() {
+          return state.duration ? Math.max(0, Math.min(100, (nowProgress() / state.duration) * 100)) : 0;
+        }
+        function previewSeek(pct) {
+          seekScrubbing = true;
+          seekScrubPct = Math.max(0, Math.min(100, pct));
+          state.seeking = true;
+          renderSeekKnob();
+          var seek = $("#seek");
+          seek.value = Math.round(seekScrubPct * 10);
+          seek.style.setProperty("--fill", seekScrubPct + "%");
+          if (state.duration) $("#tCur").textContent = fmt((seekScrubPct / 100) * state.duration);
+        }
+        function commitSeek() {
+          clearTimeout(seekCommitTimer);
+          seekScrubbing = false;
+          state.seeking = false;
+          if (!state.duration) { renderSeekKnob(); return; }
+          var ms = Math.round((seekScrubPct / 100) * state.duration);
+          if (needConnection()) { renderSeekKnob(); return; }
+          state.baseProgress = ms;
+          state.baseTs = Date.now();
+          renderSeekKnob();
+          api("/me/player/seek?position_ms=" + ms, { method: "PUT" }).then(function () {
+            setTimeout(poll, 600);
+          }).catch(function () {});
+        }
+        function scheduleSeekCommit() {
+          clearTimeout(seekCommitTimer);
+          seekCommitTimer = setTimeout(commitSeek, 280);
+        }
+        function seekKnobAngle(e) {
+          var r = seekKnob.getBoundingClientRect();
+          var dx = e.clientX - (r.left + r.width / 2);
+          var dy = e.clientY - (r.top + r.height / 2);
+          var deg = Math.atan2(dy, dx) * 180 / Math.PI + 90;
+          if (deg > 180) deg -= 360;
+          return deg;
+        }
+        var lastSeekAng = null;
+        seekKnob.addEventListener("pointerdown", function (e) {
+          seekKnobDragging = true;
+          if (!seekScrubbing) seekScrubPct = currentSeekPct();
+          lastSeekAng = seekKnobAngle(e);
+          if (seekKnob.setPointerCapture) { try { seekKnob.setPointerCapture(e.pointerId); } catch (err) {} }
+          e.preventDefault();
+        });
+        seekKnob.addEventListener("pointermove", function (e) {
+          if (!seekKnobDragging || lastSeekAng === null || !state.duration) return;
+          var a = seekKnobAngle(e);
+          var d = a - lastSeekAng;
+          if (d > 180) d -= 360; else if (d < -180) d += 360;
+          lastSeekAng = a;
+          previewSeek(seekScrubPct + d / 2.7);
+        });
+        function endSeekDrag() {
+          if (!seekKnobDragging) return;
+          seekKnobDragging = false;
+          lastSeekAng = null;
+          if (seekScrubbing) commitSeek(); else state.seeking = false;
+        }
+        seekKnob.addEventListener("pointerup", endSeekDrag);
+        seekKnob.addEventListener("pointercancel", endSeekDrag);
+        seekKnob.addEventListener("wheel", function (e) {
+          e.preventDefault();
+          if (!state.duration) return;
+          if (!seekScrubbing) seekScrubPct = currentSeekPct();
+          previewSeek(seekScrubPct + (e.deltaY < 0 ? 3 : -3));
+          scheduleSeekCommit();
+        }, { passive: false });
+        seekKnob.addEventListener("keydown", function (e) {
+          if (!state.duration) return;
+          var ms = null;
+          if (e.key === "ArrowUp" || e.key === "ArrowRight") ms = 5000;
+          else if (e.key === "ArrowDown" || e.key === "ArrowLeft") ms = -5000;
+          else if (e.key === "PageUp") ms = 30000;
+          else if (e.key === "PageDown") ms = -30000;
+          else if (e.key === "Home") { e.preventDefault(); previewSeek(0); scheduleSeekCommit(); return; }
+          else if (e.key === "End") { e.preventDefault(); previewSeek(100); scheduleSeekCommit(); return; }
+          else return;
+          e.preventDefault();
+          if (!seekScrubbing) seekScrubPct = currentSeekPct();
+          previewSeek(seekScrubPct + (ms / state.duration) * 100);
+          scheduleSeekCommit();
+        });
+
         /* ============ settings sheet ============ */
         function openSheet() { $("#sheet").classList.add("open"); }
         function closeSheet() { $("#sheet").classList.remove("open"); }
@@ -1302,6 +1437,7 @@
           syncClientIdUI();
           applyPosture();
           renderVolume();
+          renderSeekKnob();
           var params = new URLSearchParams(window.location.search);
           var code = params.get("code");
           var err = params.get("error");
