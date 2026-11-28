@@ -144,12 +144,11 @@
       .lyr.note { font-size: clamp(14px, 4vw, 17px); font-weight: 500; color: var(--muted); line-height: 1.45; max-width: 32ch; }
 
       /* ---------- connect view ---------- */
-      #connectView { flex: 1; min-height: 0; display: none; flex-direction: column; justify-content: flex-start; gap: 10px; padding: 8px 0 6px; overflow-y: auto; }
+      #connectView { flex: 1; min-height: 0; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 8px 0 6px; }
       body.disconnected #connectView { display: flex; }
       body.disconnected #playView { display: none; }
       #playView { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-      #connectView h2 { margin: 0; font-size: clamp(19px, 5.2vw, 24px); font-weight: 800; line-height: 1.2; }
-      #connectView p { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+      #connectView .btn.spotify { min-height: 52px; padding: 0 30px; font-size: 16px; border-radius: 999px; }
       .uri-box { display: flex; gap: 8px; align-items: stretch; }
       .uri-box input {
         flex: 1; min-width: 0; min-height: 44px;
@@ -348,22 +347,7 @@
         </div>
 
         <div id="connectView">
-          <div>
-            <h2>Connect Spotify to start playing</h2>
-            <p style="margin-top:6px;">This player logs into Spotify itself. Create a free Spotify developer app, paste this page's address into it as the redirect URI, then add the app's Client ID in Settings.</p>
-          </div>
-          <div>
-            <div class="lbl">Redirect URI — paste this into your Spotify app</div>
-            <div class="uri-box" style="margin-top:6px;">
-              <input id="redirectUriMain" readonly value="" aria-label="Redirect URI" />
-            </div>
-            <p style="margin-top:6px;">Long-press the address to copy it.</p>
-          </div>
-          <div class="btnrow">
-            <button class="btn spotify" id="connectMainBtn" type="button" disabled>Connect Spotify</button>
-            <button class="btn" id="openSettingsMain" type="button">Settings</button>
-          </div>
-          <p id="connectHint">Add your Client ID in Settings first — then this Connect button lights up.</p>
+          <button class="btn spotify" id="connectMainBtn" type="button" disabled>Connect Spotify</button>
         </div>
       </section>
 
@@ -492,7 +476,6 @@
 
         /* ============ redirect URI: this page's own exact address ============ */
         var REDIRECT_URI = window.location.href.split(/[?#]/)[0];
-        $("#redirectUriMain").value = REDIRECT_URI;
         $("#redirectUriSettings").value = REDIRECT_URI;
 
         /* ============ session-only storage (PKCE handshake + tokens) ============ */
@@ -1007,7 +990,6 @@
         function openSheet() { $("#sheet").classList.add("open"); }
         function closeSheet() { $("#sheet").classList.remove("open"); }
         $("#settingsBtn").addEventListener("click", openSheet);
-        $("#openSettingsMain").addEventListener("click", openSheet);
         $("#sheetClose").addEventListener("click", closeSheet);
         $("#sheet").addEventListener("click", function (e) { if (e.target === this) closeSheet(); });
 
@@ -1016,9 +998,6 @@
           var has = !!state.clientId;
           $("#connectMainBtn").disabled = !has;
           $("#connectSettingsBtn").disabled = !has;
-          $("#connectHint").textContent = has
-            ? "Client ID saved. Tap Connect Spotify to log in."
-            : "Add your Client ID in Settings first — then this Connect button lights up.";
         }
         $("#saveClientId").addEventListener("click", function () {
           var v = $("#clientIdInput").value.trim();
@@ -1038,7 +1017,6 @@
           var input = $("#" + id);
           if (input) input.addEventListener("click", function () { input.select(); });
         }
-        selectUriOnTap("redirectUriMain");
         selectUriOnTap("redirectUriSettings");
 
         /* ============ posture ============ */
