@@ -923,7 +923,13 @@
             if (j.device) {
               state.deviceId = j.device.id;
               state.deviceName = j.device.name || "";
-              state.volume = typeof j.device.volume_percent === "number" ? j.device.volume_percent : state.volume;
+              /* Don't yank the volume out from under a drag in
+                 progress: the poll would overwrite the value the
+                 user is turning toward with the device's old one,
+                 and the next pointer move would jump the dial. */
+              if (!volDragging && typeof j.device.volume_percent === "number") {
+                state.volume = j.device.volume_percent;
+              }
             }
             state.shuffle = !!j.shuffle_state;
             state.repeat = j.repeat_state || "off";
@@ -1247,7 +1253,14 @@
            Turn it by dragging round it (relative drag, so a tap never
            jumps the volume), scroll on it, or focus it and use the
            arrow / Page / Home / End keys. The dial sweeps -135deg to
-           +135deg for 0-100%. */
+           +135deg for 0-100%. Turns are debounced, then sent to
+           Spotify addressed to the device that's actually playing
+           (an unaddressed call can land nowhere when Spotify has no
+           device it counts as active), and the reply is checked:
+           a refusal used to be swallowed whole, so the next poll
+           quietly snapped the dial back and the knob looked dead.
+           Now a refusal says why, and the dial re-syncs to the
+           volume the device really has. */
         var volKnob = $("#volKnob");
         var volDebounce = null;
         var volDragging = false;
@@ -1258,15 +1271,32 @@
           volKnob.setAttribute("aria-valuetext", v + " percent");
           $("#volPct").textContent = v + "%";
         }
+        function sendVolume() {
+          if (!state.access) return;
+          var path = "/me/player/volume?volume_percent=" + state.volume +
+            (state.deviceId ? "&device_id=" + encodeURIComponent(state.deviceId) : "");
+          api(path, { method: "PUT" }).then(function (r) {
+            if (r && r.ok) return;
+            if (r && r.status === 403) {
+              toast("This device won't take volume from other apps — use its own volume controls.", 6000);
+            } else if (r && r.status === 404) {
+              toast("No Spotify device is awake — open Spotify, start a track, then try the knob again.", 6000);
+            } else {
+              toast("Spotify didn't accept that volume change.", 5000);
+            }
+            poll();
+          }).catch(function () {
+            toast("Could not reach Spotify to set the volume.");
+            poll();
+          });
+        }
         function setVolume(v) {
           v = Math.max(0, Math.min(100, Math.round(v)));
           state.volume = v;
           renderVolume();
           if (!state.access) return;
           clearTimeout(volDebounce);
-          volDebounce = setTimeout(function () {
-            api("/me/player/volume?volume_percent=" + state.volume, { method: "PUT" }).catch(function () {});
-          }, 220);
+          volDebounce = setTimeout(sendVolume, 220);
         }
         function knobAngle(e) {
           var r = volKnob.getBoundingClientRect();
@@ -1291,7 +1321,17 @@
           lastKnobAng = a;
           setVolume(state.volume + d / 2.7);
         });
-        function endKnobDrag() { volDragging = false; lastKnobAng = null; }
+        function endKnobDrag() {
+          var wasDragging = volDragging;
+          volDragging = false;
+          lastKnobAng = null;
+          /* Send the resting value the moment the knob is let go,
+             rather than leaving it to the debounce timer. */
+          if (wasDragging && state.access) {
+            clearTimeout(volDebounce);
+            sendVolume();
+          }
+        }
         volKnob.addEventListener("pointerup", endKnobDrag);
         volKnob.addEventListener("pointercancel", endKnobDrag);
         volKnob.addEventListener("wheel", function (e) {
