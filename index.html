@@ -569,6 +569,7 @@
 
         <div id="connectView">
           <button class="btn spotify" id="connectMainBtn" type="button" disabled>Connect Spotify</button>
+          <p style="margin:12px 0 0;font-size:12.5px;color:var(--muted);text-align:center;">You’ll stay signed in on this device.</p>
         </div>
       </section>
 
@@ -681,7 +682,7 @@
           <button class="btn spotify" id="connectSettingsBtn" type="button" disabled>Connect Spotify</button>
           <button class="btn" id="disconnectBtn" type="button">Disconnect</button>
         </div>
-        <p style="margin-top:6px;">Playback needs Spotify Premium and the Spotify app open on a device — Spotify only lets the API play on a device that's already awake.</p>
+        <p style="margin-top:6px;">You’ll stay signed in on this device — reopening the page reconnects automatically. Tap Disconnect to sign out. Playback needs Spotify Premium and the Spotify app open on a device — Spotify only lets the API play on a device that's already awake.</p>
 
         <h3>Layout</h3>
         <p>Posture: Auto follows the Fold's hinge sensor. Flex locks the hard 50/50 split; Flat gives the deck a little more room.</p>
@@ -708,18 +709,54 @@
         var REDIRECT_URI = window.location.href.split(/[?#]/)[0];
         $("#redirectUriSettings").value = REDIRECT_URI;
 
-        /* ============ session-only storage (PKCE handshake + tokens) ============ */
+        /* ============ storage: persistent sign-in + session handshake ============
+           Sign-in (Client ID, access + refresh tokens, expiry) lives in
+           localStorage so Connect survives closing the tab / browser and
+           reopening the page — on boot the refresh token silently mints a
+           fresh access token, no need to sign in again. Disconnect clears
+           it. The PKCE verifier stays in sessionStorage: it's only needed
+           for the few seconds of the OAuth redirect handshake.
+           If localStorage is unavailable (private / blocked), we fall back
+           to sessionStorage so login still works for the session. */
         var SS = {
           get: function (k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
           set: function (k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} },
           del: function (k) { try { sessionStorage.removeItem(k); } catch (e) {} }
         };
+        var LS = {
+          get: function (k) {
+            try { var v = localStorage.getItem(k); if (v !== null) return v; } catch (e) {}
+            return SS.get(k);
+          },
+          set: function (k, v) {
+            var ok = false;
+            try { localStorage.setItem(k, v); ok = true; } catch (e) {}
+            if (!ok) SS.set(k, v); else { try { sessionStorage.removeItem(k); } catch (e) {} }
+          },
+          del: function (k) {
+            try { localStorage.removeItem(k); } catch (e) {}
+            SS.del(k);
+          }
+        };
+        /* Migrate any sign-in saved by the old session-only build so an
+           already-connected session upgrades to persistent without a
+           re-login. */
+        (function migrateSessionAuth() {
+          ["vp_client_id", "vp_access", "vp_refresh", "vp_expires"].forEach(function (k) {
+            try {
+              if (!localStorage.getItem(k)) {
+                var v = SS.get(k);
+                if (v) { localStorage.setItem(k, v); SS.del(k); }
+              }
+            } catch (e) {}
+          });
+        })();
 
         var state = {
-          clientId: SS.get("vp_client_id") || "bda3c136394d4191978e37639dfb81cb",
-          access: SS.get("vp_access") || "",
-          refresh: SS.get("vp_refresh") || "",
-          expiresAt: parseInt(SS.get("vp_expires") || "0", 10),
+          clientId: LS.get("vp_client_id") || "bda3c136394d4191978e37639dfb81cb",
+          access: LS.get("vp_access") || "",
+          refresh: LS.get("vp_refresh") || "",
+          expiresAt: parseInt(LS.get("vp_expires") || "0", 10),
           trackId: null, title: "", artist: "", album: "", art: "",
           duration: 0, baseProgress: 0, baseTs: 0,
           playing: false, deviceId: null, deviceName: "",
@@ -779,9 +816,9 @@
           state.access = json.access_token || state.access;
           if (json.refresh_token) state.refresh = json.refresh_token;
           state.expiresAt = Date.now() + (json.expires_in ? json.expires_in * 1000 : 3600000) - 30000;
-          SS.set("vp_access", state.access);
-          SS.set("vp_refresh", state.refresh);
-          SS.set("vp_expires", String(state.expiresAt));
+          LS.set("vp_access", state.access);
+          if (state.refresh) LS.set("vp_refresh", state.refresh);
+          LS.set("vp_expires", String(state.expiresAt));
         }
 
         function tokenRequest(body) {
@@ -830,14 +867,15 @@
         }
 
         function ensureToken() {
-          if (!state.access) return Promise.resolve(false);
-          if (Date.now() < state.expiresAt) return Promise.resolve(true);
-          return refreshAccess();
+          if (state.access && Date.now() < state.expiresAt) return Promise.resolve(true);
+          if (state.refresh) return refreshAccess();
+          return Promise.resolve(false);
         }
 
         function disconnect() {
           state.access = ""; state.refresh = ""; state.expiresAt = 0;
-          SS.del("vp_access"); SS.del("vp_refresh"); SS.del("vp_expires");
+          LS.del("vp_access"); LS.del("vp_refresh"); LS.del("vp_expires");
+          SS.del("vp_access"); SS.del("vp_refresh"); SS.del("vp_expires"); SS.del("vp_verifier");
           stopPolling();
           setConnectedUI(false);
           toast("Disconnected from Spotify.");
@@ -1399,7 +1437,7 @@
           var v = $("#clientIdInput").value.trim();
           if (v.length < 16) { toast("That doesn't look like a Client ID — check the Spotify dashboard."); return; }
           state.clientId = v;
-          SS.set("vp_client_id", v);
+          LS.set("vp_client_id", v);
           syncClientIdUI();
           toast("Client ID saved. Now tap Connect Spotify.");
         });
@@ -1495,10 +1533,24 @@
             });
             return;
           }
-          if (state.access) {
+          if (state.access || state.refresh) {
+            /* Persistent sign-in: silently refresh on reopen so the
+               player reconnects without another Spotify login. Only
+               clear the saved sign-in if Spotify rejects the refresh
+               token (revoked / expired) — a transient network failure
+               keeps it for the next open. */
             ensureToken().then(function (ok) {
               if (ok) { setConnectedUI(true); startPolling(); }
-              else setConnectedUI(false);
+              else {
+                /* Distinguish a dead refresh token from a flaky
+                   connection: refreshAccess already failed, so if we
+                   still have no valid access, leave the saved tokens
+                   in place unless the token endpoint said the grant
+                   is invalid — tokenRequest throws are swallowed there,
+                   so do one conservative thing: keep tokens, show
+                   disconnected, and let the next Connect overwrite. */
+                setConnectedUI(false);
+              }
             });
           }
         }
