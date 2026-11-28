@@ -197,18 +197,9 @@
         display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
       }
 
-      /* ---------- song head: title, like heart, time remaining ---------- */
+      /* ---------- song head: title, time remaining ---------- */
       .song-head { display: flex; align-items: flex-start; gap: 10px; }
       .song-head .song-title { flex: 1; min-width: 0; }
-      .likebtn {
-        width: 38px; height: 38px; min-height: 38px; border-radius: 50%; flex: 0 0 auto;
-        border: 1px solid var(--line); background: transparent; color: var(--muted);
-        display: grid; place-items: center; padding: 0; transition: color .2s, border-color .2s;
-      }
-      .likebtn svg { width: 19px; height: 19px; }
-      .likebtn.on { color: #d64550; border-color: rgba(214, 69, 80, 0.45); }
-      .likebtn.on svg { fill: currentColor; }
-      .likebtn:disabled { opacity: 0.35; }
       .trem {
         font-family: "IBM Plex Mono", monospace; font-size: 12.5px; color: var(--muted);
         padding-top: 9px; white-space: nowrap; min-width: 40px; text-align: right;
@@ -235,7 +226,7 @@
         transition: transform .6s cubic-bezier(.45,.02,.25,1);
         will-change: transform;
       }
-      .rline { cursor: pointer; transition: opacity .45s ease; }
+      .rline { transition: opacity .45s ease; }
       .rline .rl-text {
         display: block; font-size: clamp(15px, 4.2vw, 19px); font-weight: 600;
         color: var(--ink); line-height: 1.3;
@@ -644,9 +635,6 @@
           <div class="song-col">
             <div class="song-head">
               <h1 class="song-title" id="trackTitle">Nothing playing</h1>
-              <button class="likebtn" id="likeBtn" type="button" aria-label="Save to Liked Songs" aria-pressed="false" disabled>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-              </button>
               <span class="trem" id="tRemain" aria-label="Time remaining"></span>
             </div>
             <div class="upnext" id="upNext" hidden>
@@ -876,7 +864,7 @@
           lyricsState: "none", lyricsTs: 0, lyricsTries: 0, fsHold: null,
           seeking: false, postureMode: "auto", posture: "flex",
           pollTimer: null, pollCount: 0,
-          liked: null, nextUp: null, showTr: false
+          nextUp: null, showTr: false
         };
 
         /* ============ toast ============ */
@@ -915,7 +903,7 @@
             var p = new URLSearchParams({
               response_type: "code",
               client_id: state.clientId,
-              scope: "user-read-playback-state user-modify-playback-state user-read-currently-playing user-library-read user-library-modify",
+              scope: "user-read-playback-state user-modify-playback-state user-read-currently-playing",
               redirect_uri: REDIRECT_URI,
               code_challenge_method: "S256",
               code_challenge: challenge
@@ -1062,9 +1050,7 @@
             state.pollCount += 1;
             if (changed) {
               state.lyricsTries = 0;
-              state.liked = null;
               fetchLyrics(item);
-              fetchLiked(item.id);
               fetchQueue();
             } else if (state.pollCount % 5 === 0) fetchQueue();
             else if ((state.lyricsState === "loading" || state.lyricsState === "failed") && state.lyricsTries < 3 && Date.now() - state.lyricsTs > 12000) fetchLyrics(item);
@@ -1079,7 +1065,7 @@
           state.album = ""; state.art = "";
           state.lines = []; state.lineIdx = -2; state.lyricsFor = null;
           state.lyricsState = "none"; state.lyricsTries = 0;
-          state.liked = null; state.nextUp = null; state.showTr = false;
+          state.nextUp = null; state.showTr = false;
           renderTrack();
           setLyricNote("Lyrics will appear here, one line at a time.");
         }
@@ -1192,9 +1178,9 @@
         /* ============ lyrics ribbon ============
            Every line is a row in one tall track; the track slides so
            the current line always sits dead centre (teleprompter
-           style) and rows fade with their distance from it. Tapping
-           a row seeks the song to that line. When a translation is
-           available it rides underneath its line in brass. */
+           style) and rows fade with their distance from it. When a
+           translation is available it rides underneath its line in
+           brass. */
         var ribbonEls = [];
         function setLyricNote(msg) {
           var note = $("#lyrNote");
@@ -1217,7 +1203,6 @@
           state.lines.forEach(function (line, i) {
             var d = document.createElement("div");
             d.className = "rline";
-            d.setAttribute("data-i", String(i));
             var s = document.createElement("span");
             s.className = "rl-text";
             s.textContent = line.text;
@@ -1260,22 +1245,6 @@
             $("#lyrTrack").style.transform = "translateY(" + y + "px)";
           });
         }
-        function seekToLine(i) {
-          if (!state.lines[i]) return;
-          if (needConnection()) return;
-          var ms = state.lines[i].t;
-          state.baseProgress = ms;
-          state.baseTs = Date.now();
-          renderLyrics();
-          api("/me/player/seek?position_ms=" + ms, { method: "PUT" }).then(function () {
-            setTimeout(poll, 600);
-          }).catch(function () {});
-        }
-        $("#lyrTrack").addEventListener("click", function (e) {
-          var el = e.target && e.target.closest ? e.target.closest(".rline") : null;
-          if (!el) return;
-          seekToLine(parseInt(el.getAttribute("data-i"), 10));
-        });
         window.addEventListener("resize", function () {
           if (state.lines.length) { state.lineIdx = -999; renderLyrics(); }
         });
@@ -1309,7 +1278,6 @@
           }
           $("#deviceName").textContent = state.deviceName ? "on " + state.deviceName : "";
           applyArtColor(state.art);
-          renderLike();
           renderUpNext();
           updatePoster();
           renderPlayState();
@@ -1844,39 +1812,6 @@
           if (state.nextUp.art) { im.setAttribute("src", state.nextUp.art); im.style.display = "block"; }
           else im.style.display = "none";
         }
-
-        /* ============ like (Liked Songs) ============ */
-        function fetchLiked(id) {
-          if (!id || !state.access) return;
-          api("/me/library/contains?ids=" + encodeURIComponent(id))
-            .then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (a) {
-              if (Array.isArray(a) && state.trackId === id) { state.liked = !!a[0]; renderLike(); }
-            }).catch(function () {});
-        }
-        function renderLike() {
-          var b = $("#likeBtn");
-          if (!b) return;
-          b.classList.toggle("on", !!state.liked);
-          b.setAttribute("aria-pressed", state.liked ? "true" : "false");
-          b.disabled = !state.trackId;
-        }
-        $("#likeBtn").addEventListener("click", function () {
-          if (needConnection() || !state.trackId) return;
-          var id = state.trackId;
-          var target = !state.liked;
-          api("/me/library?ids=" + encodeURIComponent(id), { method: target ? "PUT" : "DELETE" })
-            .then(function (r) {
-              if (r.status === 403) {
-                toast("Likes need the library permission — Disconnect in Settings, then Connect again to grant it.", 6000);
-                return;
-              }
-              if (!r.ok) { toast("Spotify didn't accept that — try again."); return; }
-              if (state.trackId === id) { state.liked = target; renderLike(); }
-              toast(target ? "Saved to your Liked Songs." : "Removed from your Liked Songs.");
-            })
-            .catch(function () { toast("Could not reach Spotify."); });
-        });
 
         /* ============ album art zoom (long-press) ============ */
         var zoomTimer = null;
