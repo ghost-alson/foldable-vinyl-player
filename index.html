@@ -249,6 +249,11 @@
         color: var(--ink); line-height: 1.3;
       }
       .rline.cur .rl-text { font-size: clamp(21px, 6vw, 30px); font-weight: 800; line-height: 1.22; }
+      .rline .rl-rm {
+        display: block; margin-top: 2px; font-size: clamp(12.5px, 3.6vw, 15.5px);
+        font-weight: 500; font-style: italic; color: var(--muted); line-height: 1.35;
+      }
+      .rline.cur .rl-rm { font-size: clamp(14px, 4.2vw, 18px); }
       .rline .rl-tr {
         display: block; margin-top: 3px; font-size: clamp(12.5px, 3.6vw, 15.5px);
         font-weight: 500; color: var(--brass); line-height: 1.35;
@@ -1013,6 +1018,16 @@
         </div>
 
         <div class="set">
+          <span class="set-name" id="romajiLabel">Romaji</span>
+          <div class="set-ctl">
+            <div class="seg" id="romajiSeg" role="group" aria-labelledby="romajiLabel">
+              <button type="button" data-on="1" class="on">On</button>
+              <button type="button" data-on="0">Off</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="set">
           <span class="set-name">Spotify</span>
           <div class="set-ctl">
             <div class="btnrow">
@@ -1629,8 +1644,9 @@
            Every line is a row in one tall track; the track slides so
            the current line always sits dead centre (teleprompter
            style) and rows fade with their distance from it. When a
-           translation is available it rides underneath its line in
-           brass. */
+           romaji reading is available it rides under its line in
+           italic, and a translation, when there is one, rides under
+           that in brass. */
         var ribbonEls = [];
         function setLyricNote(msg) {
           var note = $("#lyrNote");
@@ -1643,6 +1659,7 @@
           $("#lyrNote").style.display = "none";
           buildRibbon();
           maybeTranslate(state.lyricsFor);
+          maybeRomaji(state.lyricsFor);
           updatePoster();
         }
         function buildRibbon() {
@@ -1657,6 +1674,12 @@
             s.className = "rl-text";
             s.textContent = line.text;
             d.appendChild(s);
+            if (romajiOn && line.rm) {
+              var rm = document.createElement("span");
+              rm.className = "rl-rm";
+              rm.textContent = line.rm;
+              d.appendChild(rm);
+            }
             if (state.showTr && line.tr) {
               var tr = document.createElement("span");
               tr.className = "rl-tr";
@@ -2262,6 +2285,61 @@
           });
         }
 
+        /* ============ romaji (Japanese / Korean sing-along reading) ============
+           The same gtx endpoint as the translation, with dt=rm added:
+           the reply then carries a romanised reading of the text. The
+           reading comes back as one blob for the whole query (line
+           breaks are lost), so lines are asked one at a time — and
+           only lines written in kana, kanji or hangul are asked at
+           all, with repeated lines (choruses) asked just once. A
+           reading is kept only when Google hears the line as Japanese
+           or Korean, so a Chinese song doesn't sprout pinyin and an
+           English line in a Japanese song stays clean. The romaji
+           rides under the original line, above the English, and
+           Settings can turn it off; it is on by default and the
+           choice is remembered on this device. */
+        var romajiOn = LS.get("vp_romaji") !== "0";
+        var romajiFor = null;
+        function gtxRomaji(q) {
+          return fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&dt=rm&q=" + encodeURIComponent(q))
+            .then(function (r) { if (!r.ok) throw new Error("rm"); return r.json(); })
+            .then(function (j) {
+              if (!j || (j[2] !== "ja" && j[2] !== "ko")) return "";
+              var segs = j[0] || [], out = "";
+              for (var i = 0; i < segs.length; i++) {
+                if (segs[i] && segs[i][0] == null && typeof segs[i][3] === "string") out = segs[i][3];
+              }
+              return out.trim();
+            });
+        }
+        function maybeRomaji(forId) {
+          if (!forId || !romajiOn || romajiFor === forId) return;
+          var seen = {}, texts = [];
+          state.lines.forEach(function (l) {
+            if (/[぀-ヿ一-鿿ｦ-ﾝ가-힣]/.test(l.text) && !seen[l.text]) {
+              seen[l.text] = true; texts.push(l.text);
+            }
+          });
+          romajiFor = forId;
+          if (!texts.length) return;
+          var got = {};
+          var chain = Promise.resolve();
+          texts.forEach(function (t) {
+            chain = chain.then(function () { return gtxRomaji(t); })
+              .then(function (rm) { if (rm) got[t] = rm; })
+              .catch(function () {});
+          });
+          chain.then(function () {
+            if (state.lyricsFor !== forId) return;
+            var any = false;
+            state.lines.forEach(function (l) {
+              var rm = got[l.text];
+              if (rm && rm.toLowerCase() !== l.text.toLowerCase()) { l.rm = rm; any = true; }
+            });
+            if (any && romajiOn) buildRibbon();
+          });
+        }
+
         /* ============ poster fallback ============ */
         function updatePoster() {
           var on = !!state.access && !!state.trackId && state.lyricsState === "empty";
@@ -2738,6 +2816,29 @@
           syncCrackle();
         });
         syncCrackleSeg();
+
+        /* ============ romaji toggle (Settings) ============
+           Mirrors the crackle switch: on by default, remembered on
+           this device. Turning it on for a song whose lines are
+           already loaded fetches the readings there and then. */
+        function syncRomajiSeg() {
+          var btns = $("#romajiSeg").querySelectorAll("button");
+          for (var i = 0; i < btns.length; i++) {
+            btns[i].classList.toggle("on", (btns[i].getAttribute("data-on") === "1") === romajiOn);
+          }
+        }
+        $("#romajiSeg").addEventListener("click", function (e) {
+          var b = e.target.closest("button[data-on]");
+          if (!b) return;
+          romajiOn = b.getAttribute("data-on") === "1";
+          LS.set("vp_romaji", romajiOn ? "1" : "0");
+          syncRomajiSeg();
+          if (state.lines.length) {
+            if (romajiOn) maybeRomaji(state.lyricsFor);
+            buildRibbon();
+          }
+        });
+        syncRomajiSeg();
 
         /* ============ sleep timer ============
            Picked in Settings (15 / 30 / 60 minutes or off). While it
