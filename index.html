@@ -2943,17 +2943,38 @@
         function runSearch(q) {
           var seq = ++searchSeq;
           searchHint("Searching Spotify…");
-          api("/search?type=track&limit=20&q=" + encodeURIComponent(q))
-            .then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (j) {
-              if (seq !== searchSeq) return;
-              if (!j || !j.tracks) { searchHint("Search didn't come back — check your connection and try again."); return; }
-              renderSearchResults(j.tracks.items || []);
-            })
-            .catch(function () {
-              if (seq !== searchSeq) return;
-              searchHint("Search didn't come back — check your connection and try again.");
-            });
+          /* Spotify caps each search page at 10 results for apps in
+             Development Mode (Feb 2026 API change — asking for more
+             comes back 400 "Invalid limit", which is why search used
+             to fail while every other call worked). Keep limit at 10
+             and page with offset instead: two pages give a list of 20
+             to scroll through. */
+          function searchPage(offset) {
+            return api("/search?type=track&limit=10&offset=" + offset + "&q=" + encodeURIComponent(q))
+              .then(function (r) {
+                if (r.ok) return r.json();
+                return r.json().catch(function () { return null; }).then(function (j) {
+                  var msg = j && j.error && j.error.message ? j.error.message : null;
+                  throw new Error(msg || ("Spotify answered " + r.status));
+                });
+              });
+          }
+          searchPage(0).then(function (j) {
+            if (seq !== searchSeq) return;
+            if (!j || !j.tracks) { searchHint("Search didn't come back — check your connection and try again."); return; }
+            var items = (j.tracks.items || []).slice();
+            renderSearchResults(items);
+            if (items.length && (j.tracks.next || (j.tracks.total || 0) > items.length)) {
+              searchPage(10).then(function (j2) {
+                if (seq !== searchSeq || !j2 || !j2.tracks) return;
+                var more = j2.tracks.items || [];
+                if (more.length) renderSearchResults(items.concat(more));
+              }).catch(function () { /* page one is already on screen */ });
+            }
+          }).catch(function (e) {
+            if (seq !== searchSeq) return;
+            searchHint(e && e.message ? "Search didn't come back — " + e.message + "." : "Search didn't come back — check your connection and try again.");
+          });
         }
         $("#searchInput").addEventListener("input", function () {
           var q = this.value.trim();
