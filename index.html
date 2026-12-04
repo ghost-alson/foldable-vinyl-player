@@ -2492,7 +2492,24 @@
 
         /* ============ posture ============ */
         function applyPosture() {
-          var eff = state.postureMode === "auto" ? (state.fsHold || state.posture) : state.postureMode;
+          var eff;
+          if (state.postureMode !== "auto") {
+            eff = state.postureMode;
+          } else if (state.fsHold) {
+            eff = state.fsHold;
+          } else if (document.fullscreenElement) {
+            /* In fullscreen the hinge sensor cannot be trusted: Chrome
+               re-reports a half-folded Fold as flat (continuous) during
+               the fullscreen transition and the portrait lock that
+               follows it. Deriving the split from the sensor mid-session
+               is what flipped fullscreen to 42/58 — bottom half larger,
+               spilling over the hinge line — so while fullscreen is up,
+               keep the split that is already rendered and never
+               re-derive it from a sensor report. */
+            eff = document.body.getAttribute("data-posture") || state.posture;
+          } else {
+            eff = state.posture;
+          }
           document.body.setAttribute("data-posture", eff);
           $("#postureBadge").textContent = eff === "flat" ? "FLAT" : "FLEX · 50/50";
         }
@@ -2514,30 +2531,43 @@
           });
         }
         var fsExitTimer = null;
+        /* Release the fullscreen split hold only once fullscreen has
+           stayed off for a good while. The portrait lock that follows
+           entering fullscreen can bounce fullscreen off and back on, and
+           the bounce can take well over a second on a Fold while the
+           lock and relayout settle; the old 1.2s window let the hold
+           drop mid-bounce, after which the re-entry captured the
+           sensor's mid-transition "flat" and kept 42/58 all session.
+           Four seconds is far beyond any lock bounce — and a re-entry
+           after that long can only be a fresh tap on the Full screen
+           button, which captures the on-screen split again anyway. */
+        function releaseFsHoldSoon() {
+          if (fsExitTimer) clearTimeout(fsExitTimer);
+          fsExitTimer = setTimeout(function () {
+            fsExitTimer = null;
+            if (!document.fullscreenElement) {
+              state.fsHold = null;
+              readDevicePosture();
+              applyPosture();
+            }
+          }, 4000);
+        }
         document.addEventListener("fullscreenchange", function () {
           if (document.fullscreenElement) {
             if (fsExitTimer) { clearTimeout(fsExitTimer); fsExitTimer = null; }
             if (!state.fsHold) {
-              state.fsHold = state.postureMode === "auto" ? state.posture : state.postureMode;
+              /* Capture the split that is on screen — the same source
+                 goFullscreen uses — never the raw sensor value. By the
+                 time this event fires, the sensor may already have
+                 flipped to flat for the transition, and capturing it
+                 here locked the whole fullscreen session into 42/58. */
+              state.fsHold = state.postureMode === "auto"
+                ? (document.body.getAttribute("data-posture") || "flex")
+                : state.postureMode;
             }
             applyPosture();
           } else {
-            /* The portrait lock that follows entering fullscreen can
-               bounce fullscreen off and back on within a fraction of a
-               second, and the posture sensor re-reports flat during that
-               bounce. Dropping the hold on the bounce made the re-entry
-               re-capture it as flat, so the split came back 42/58 for the
-               whole fullscreen session. Only treat an exit as real once
-               fullscreen has stayed off briefly. */
-            if (fsExitTimer) clearTimeout(fsExitTimer);
-            fsExitTimer = setTimeout(function () {
-              fsExitTimer = null;
-              if (!document.fullscreenElement) {
-                state.fsHold = null;
-                readDevicePosture();
-                applyPosture();
-              }
-            }, 1200);
+            releaseFsHoldSoon();
           }
         });
         $("#postureSeg").addEventListener("click", function (e) {
@@ -2570,12 +2600,19 @@
                 screen.orientation.lock("portrait").catch(function () {});
               }
             }).catch(function () {
-              state.fsHold = null;
+              /* Don't drop the hold on the spot: a request can reject
+                 while a fullscreen session is still engaging around the
+                 portrait lock, and clearing the hold here would hand the
+                 split straight back to the mid-transition sensor. The
+                 debounced release lets a live session cancel it via
+                 fullscreenchange; if fullscreen truly never engaged,
+                 the hold simply lapses a few seconds later. */
+              releaseFsHoldSoon();
               applyPosture();
               toast("Fullscreen isn't available here — the layout is still portrait-sized.");
             });
           } else {
-            state.fsHold = null;
+            releaseFsHoldSoon();
             applyPosture();
             toast("Fullscreen isn't available in this browser.");
           }
