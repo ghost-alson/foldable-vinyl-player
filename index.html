@@ -681,6 +681,57 @@
       }
       .device-name:empty { display: none; }
 
+      /* ---------- search sheet (over the top half only) ---------- */
+      .iconbtn[hidden] { display: none; }
+      #searchSheet {
+        position: absolute; inset: 0; z-index: 20; display: none;
+        flex-direction: column; background: var(--bg); color: var(--ink);
+        padding: max(10px, env(safe-area-inset-top)) 20px 12px;
+      }
+      #searchSheet.open { display: flex; }
+      .search-head { display: flex; align-items: center; gap: 8px; }
+      .search-box {
+        flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
+        min-height: 44px; padding: 0 14px; border-radius: 999px;
+        border: 1px solid var(--line); background: var(--panel);
+      }
+      .search-box svg { width: 17px; height: 17px; flex: 0 0 auto; color: var(--muted); }
+      .search-box input {
+        flex: 1; min-width: 0; border: 0; outline: none; background: transparent;
+        color: var(--ink); font-size: 15px; font-family: inherit;
+      }
+      .search-results {
+        flex: 1; min-height: 0; overflow-y: auto; margin-top: 8px;
+        -webkit-overflow-scrolling: touch; scrollbar-width: thin;
+      }
+      .search-hint { margin: 14px 2px; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+      .search-row {
+        display: flex; align-items: center; gap: 11px; width: 100%; min-height: 58px;
+        padding: 7px 4px; border: 0; border-bottom: 1px solid var(--line);
+        background: transparent; color: var(--ink); text-align: left;
+      }
+      .search-row:active { background: var(--panel); }
+      .search-row img { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; flex: 0 0 auto; border: 1px solid var(--line); }
+      .search-row .sr-ph {
+        width: 44px; height: 44px; border-radius: 6px; flex: 0 0 auto;
+        background: var(--panel-2); border: 1px solid var(--line); display: grid; place-items: center; color: var(--faint);
+      }
+      .search-row .sr-ph svg { width: 20px; height: 20px; }
+      .sr-main { flex: 1; min-width: 0; }
+      .sr-title { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .sr-sub { margin-top: 2px; font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+      /* ---------- sleep timer popover (from the moon button) ---------- */
+      #sleepPop {
+        position: absolute; top: 56px; right: 16px; z-index: 26; display: none;
+        width: min(78vw, 280px); padding: 12px 14px; border-radius: 12px;
+        background: var(--panel); color: var(--ink);
+        border: 1px solid var(--line); box-shadow: var(--shadow);
+      }
+      #sleepPop.open { display: block; }
+      #sleepPop p { margin: 0 0 10px; font-size: 13.5px; font-weight: 600; line-height: 1.45; }
+      #sleepPop .btn { width: 100%; }
+
       /* ---------- settings sheet ---------- */
       #sheet {
         position: fixed; inset: 0; z-index: 40; display: none;
@@ -708,6 +759,14 @@
       .seg button { flex: 1; min-height: 44px; border: 0; background: transparent; color: var(--muted); font-weight: 700; font-size: 13.5px; }
       .seg button.on { background: var(--btn); color: var(--btn-ink); }
       .sheet-close { position: absolute; top: 12px; right: 14px; }
+      /* Spotify setup (redirect URI, app creation, Client ID) is a
+         one-time chore, so it lives collapsed under this disclosure —
+         the sheet opens on the controls that are actually used. */
+      details.advanced { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 14px; }
+      details.advanced summary {
+        cursor: pointer; font-size: 13px; font-weight: 700; letter-spacing: 0.08em;
+        text-transform: uppercase; color: var(--muted);
+      }
 
       /* ---------- toast + rotate ---------- */
       #toast {
@@ -741,8 +800,14 @@
           </div>
           <div class="spacer"></div>
           <span class="badge" id="postureBadge">FLEX · 50/50</span>
+          <button class="iconbtn" id="searchBtn" aria-label="Search Spotify">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
+          </button>
           <button class="iconbtn" id="fsBtn" aria-label="Full screen, lock portrait">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+          </button>
+          <button class="iconbtn" id="sleepMoonBtn" aria-label="Sleep timer" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           </button>
           <button class="iconbtn" id="settingsBtn" aria-label="Settings">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -788,6 +853,28 @@
         <div id="connectView">
           <button class="btn spotify" id="connectMainBtn" type="button" disabled>Connect Spotify</button>
           <p style="margin:12px 0 0;font-size:12.5px;color:var(--muted);text-align:center;">You’ll stay signed in on this device.</p>
+        </div>
+
+        <!-- Search sheet: covers the top half only; the deck below is untouched. -->
+        <div id="searchSheet" role="dialog" aria-label="Search Spotify">
+          <div class="search-head">
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
+              <input id="searchInput" type="search" placeholder="Search songs or artists" autocomplete="off" enterkeyhint="search" aria-label="Search songs or artists" />
+            </div>
+            <button class="iconbtn" id="searchClose" aria-label="Close search">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+          <div class="search-results" id="searchResults">
+            <p class="search-hint">Type a song or artist — tap a result and it plays straight onto the vinyl.</p>
+          </div>
+        </div>
+
+        <!-- Sleep timer popover: only reachable while a timer runs (moon button). -->
+        <div id="sleepPop" role="dialog" aria-label="Sleep timer">
+          <p id="sleepLeftText">Sleep timer running.</p>
+          <button class="btn" id="sleepCancelBtn" type="button">Cancel timer</button>
         </div>
       </section>
 
@@ -886,6 +973,27 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
         <h2>Settings</h2>
+        <p>The controls you actually use — sleep, sound and layout. The one-time Spotify setup lives tucked away at the bottom.</p>
+
+        <h3>Sleep timer</h3>
+        <p>When the time runs out, the volume fades down gently over about ten seconds and the music pauses. While a timer is running, a small moon appears up top — tap it to see the time left or cancel.</p>
+        <div class="seg" id="sleepSeg">
+          <button type="button" data-mins="0" class="on">Off</button>
+          <button type="button" data-mins="15">15 min</button>
+          <button type="button" data-mins="30">30 min</button>
+          <button type="button" data-mins="60">60 min</button>
+        </div>
+        <p id="sleepStatus" style="margin-top:6px;"></p>
+
+        <h3>Vinyl crackle</h3>
+        <p>A very soft crackle layered under the music, like a real record — barely there.</p>
+        <div class="seg" id="crackleSeg">
+          <button type="button" data-on="1" class="on">On</button>
+          <button type="button" data-on="0">Off</button>
+        </div>
+
+        <details class="advanced">
+        <summary>Spotify setup — only needed once</summary>
         <p>Log this player into Spotify with your own developer app. It takes about five minutes, once.</p>
 
         <h3>1 · Redirect URI</h3>
@@ -907,7 +1015,9 @@
           <button class="btn primary" id="saveClientId" type="button">Save</button>
         </div>
 
-        <h3>3 · Connect</h3>
+        </details>
+
+        <h3>Spotify</h3>
         <div class="btnrow">
           <button class="btn spotify" id="connectSettingsBtn" type="button" disabled>Connect Spotify</button>
           <button class="btn" id="disconnectBtn" type="button">Disconnect</button>
@@ -1609,6 +1719,7 @@
         function renderPlayState() {
           $("#vinyl").classList.toggle("spinning", state.playing);
           $("#deck").classList.toggle("playing", state.playing);
+          syncCrackle();
           $("#playIcon").style.display = state.playing ? "none" : "block";
           $("#pauseIcon").style.display = state.playing ? "block" : "none";
         }
@@ -2533,6 +2644,307 @@
           }
         }
         requestAnimationFrame(eqLoop);
+
+        /* ============ vinyl crackle ============
+           A generated layer, not a recording: three seconds of near-
+           silence — a whisper of surface hiss plus a couple of dozen
+           tiny pops at random spots, each decaying in a few dozen
+           samples — looped through a low gain node. It is deliberately
+           barely audible (that's the point of a good pressing), runs
+           only while music is playing, and has an on/off toggle in
+           Settings, on by default, remembered on this device. The
+           context is created/resumed from renderPlayState, which the
+           play gestures drive, so the browser's gesture rule for audio
+           is satisfied by the same taps that start the music. */
+        var crackleOn = LS.get("vp_crackle") !== "0";
+        var crackleCtx = null, crackleSrc = null, crackleGainNode = null;
+        function buildCrackleBuffer(ctx) {
+          var len = ctx.sampleRate * 3;
+          var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+          var d = buf.getChannelData(0);
+          var i, p, k;
+          for (i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.0032;
+          var pops = 24 + Math.floor(Math.random() * 14);
+          for (p = 0; p < pops; p++) {
+            var pos = Math.floor(Math.random() * (len - 500));
+            var amp = (0.03 + Math.random() * 0.09) * (Math.random() < 0.5 ? -1 : 1);
+            var dec = 18 + Math.floor(Math.random() * 80);
+            for (k = 0; k < dec; k++) d[pos + k] += amp * (1 - k / dec) * (0.4 + Math.random() * 0.6);
+          }
+          return buf;
+        }
+        function startCrackle() {
+          if (!crackleOn || !state.playing) return;
+          try {
+            if (!crackleCtx) {
+              var AC = window.AudioContext || window.webkitAudioContext;
+              if (!AC) return;
+              crackleCtx = new AC();
+              crackleGainNode = crackleCtx.createGain();
+              crackleGainNode.gain.value = 0.35;
+              crackleGainNode.connect(crackleCtx.destination);
+            }
+            if (crackleCtx.state === "suspended") crackleCtx.resume();
+            if (crackleSrc) return;
+            crackleSrc = crackleCtx.createBufferSource();
+            crackleSrc.buffer = buildCrackleBuffer(crackleCtx);
+            crackleSrc.loop = true;
+            crackleSrc.connect(crackleGainNode);
+            crackleSrc.start();
+          } catch (e) {}
+        }
+        function stopCrackle() {
+          if (!crackleSrc) return;
+          try { crackleSrc.stop(); } catch (e) {}
+          try { crackleSrc.disconnect(); } catch (e) {}
+          crackleSrc = null;
+        }
+        function syncCrackle() {
+          if (crackleOn && state.playing) startCrackle(); else stopCrackle();
+        }
+        function syncCrackleSeg() {
+          var btns = $("#crackleSeg").querySelectorAll("button");
+          for (var i = 0; i < btns.length; i++) {
+            btns[i].classList.toggle("on", (btns[i].getAttribute("data-on") === "1") === crackleOn);
+          }
+        }
+        $("#crackleSeg").addEventListener("click", function (e) {
+          var b = e.target.closest("button[data-on]");
+          if (!b) return;
+          crackleOn = b.getAttribute("data-on") === "1";
+          LS.set("vp_crackle", crackleOn ? "1" : "0");
+          syncCrackleSeg();
+          syncCrackle();
+        });
+        syncCrackleSeg();
+
+        /* ============ sleep timer ============
+           Picked in Settings (15 / 30 / 60 minutes or off). While it
+           runs, only one trace shows on the player itself: the small
+           moon button beside Settings, which opens a popover with the
+           time left and a cancel button. At zero the volume is faded
+           to nothing over about ten seconds, the music pauses, and
+           the pre-fade volume is then put back so the next play
+           doesn't start silent. The phone's own screen timeout is
+           untouched — once the music stops, the phone sleeps on its
+           own schedule, as before. */
+        var sleepEndAt = 0, sleepTick = null, sleepFading = false;
+        function fmtLeft(ms) {
+          var s = Math.max(0, Math.ceil(ms / 1000));
+          return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2);
+        }
+        function syncSleepSeg(mins) {
+          var btns = $("#sleepSeg").querySelectorAll("button");
+          for (var i = 0; i < btns.length; i++) {
+            btns[i].classList.toggle("on", parseInt(btns[i].getAttribute("data-mins"), 10) === mins);
+          }
+        }
+        function updateSleepUI() {
+          var moon = $("#sleepMoonBtn");
+          if (!sleepEndAt) {
+            moon.hidden = true;
+            $("#sleepPop").classList.remove("open");
+            $("#sleepStatus").textContent = "";
+            return;
+          }
+          moon.hidden = false;
+          var left = fmtLeft(sleepEndAt - Date.now());
+          moon.setAttribute("aria-label", "Sleep timer — " + left + " left. Tap to see or cancel.");
+          $("#sleepLeftText").textContent = "Sleep timer — music fades out in " + left + ".";
+          $("#sleepStatus").textContent = "Running — " + left + " left. Tap the moon up top to cancel.";
+        }
+        function stopSleepTick() {
+          if (sleepTick) clearInterval(sleepTick);
+          sleepTick = null;
+        }
+        function cancelSleepTimer(announce) {
+          stopSleepTick();
+          sleepEndAt = 0;
+          sleepFading = false;
+          syncSleepSeg(0);
+          updateSleepUI();
+          if (announce) toast("Sleep timer cancelled.");
+        }
+        function setSleepTimer(mins) {
+          stopSleepTick();
+          sleepFading = false;
+          syncSleepSeg(mins);
+          if (!mins) { sleepEndAt = 0; updateSleepUI(); return; }
+          sleepEndAt = Date.now() + mins * 60000;
+          updateSleepUI();
+          sleepTick = setInterval(function () {
+            if (Date.now() >= sleepEndAt) startSleepFade();
+            else updateSleepUI();
+          }, 500);
+          toast("Sleep timer set — " + mins + " minutes.");
+        }
+        function startSleepFade() {
+          if (sleepFading) return;
+          sleepFading = true;
+          stopSleepTick();
+          var startVol = state.volume;
+          var t0 = Date.now();
+          toast("Sleep timer finished — fading out…", 6000);
+          var fade = setInterval(function () {
+            var f = 1 - (Date.now() - t0) / 10000;
+            if (f <= 0) {
+              clearInterval(fade);
+              state.volume = 0;
+              renderVolume();
+              sendVolume();
+              if (state.access) pause();
+              /* Put the volume back for next time, once the pause
+                 has landed, so tomorrow's first play isn't silent. */
+              setTimeout(function () {
+                state.volume = startVol;
+                renderVolume();
+                sendVolume();
+              }, 900);
+              sleepEndAt = 0;
+              sleepFading = false;
+              syncSleepSeg(0);
+              updateSleepUI();
+              toast("Sleep timer — music paused. Good night.", 6000);
+            } else {
+              state.volume = Math.max(0, Math.round(startVol * f));
+              renderVolume();
+              sendVolume();
+            }
+          }, 250);
+        }
+        $("#sleepSeg").addEventListener("click", function (e) {
+          var b = e.target.closest("button[data-mins]");
+          if (!b) return;
+          setSleepTimer(parseInt(b.getAttribute("data-mins"), 10));
+        });
+        $("#sleepMoonBtn").addEventListener("click", function () {
+          updateSleepUI();
+          $("#sleepPop").classList.toggle("open");
+        });
+        $("#sleepCancelBtn").addEventListener("click", function () { cancelSleepTimer(true); });
+        updateSleepUI();
+
+        /* ============ search (top half) ============
+           The magnifier beside Full screen opens a sheet over the top
+           half only — the deck underneath is never covered or moved.
+           Results are album rows (art, song title, artist — album)
+           in a list that scrolls inside the sheet, so any number of
+           results is reachable. Tap is the way to play: a tap sends
+           the track straight to the player, no dragging anything
+           across the hinge. */
+        var searchTimer = null, searchSeq = 0;
+        function openSearch() {
+          $("#searchSheet").classList.add("open");
+          setTimeout(function () { var i = $("#searchInput"); if (i) i.focus(); }, 60);
+        }
+        function closeSearch() { $("#searchSheet").classList.remove("open"); }
+        $("#searchBtn").addEventListener("click", openSearch);
+        $("#searchClose").addEventListener("click", closeSearch);
+        $("#searchInput").addEventListener("keydown", function (e) { if (e.key === "Escape") closeSearch(); });
+        function searchHint(msg) {
+          var box = $("#searchResults");
+          box.innerHTML = "";
+          var p = document.createElement("p");
+          p.className = "search-hint";
+          p.textContent = msg;
+          box.appendChild(p);
+        }
+        function playSearchTrack(track) {
+          if (!track || needConnection()) return;
+          pokeSdkAudio();
+          var body = { uris: [track.uri] };
+          var path = "/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : "");
+          api(path, { method: "PUT", body: body }).then(function (r) {
+            if (r && r.status === 403) { toast("Spotify Premium is required for playback control."); return; }
+            if (r && r.status === 404) {
+              startOnSdkPlayer(function (ok) {
+                if (ok) {
+                  setTimeout(function () {
+                    var retryPath = "/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : "");
+                    api(retryPath, { method: "PUT", body: body }).then(function () { setTimeout(poll, 700); }).catch(function () {});
+                  }, 500);
+                } else {
+                  toast("No Spotify device awake. Open the Spotify app on your phone, then try again.", 6000);
+                }
+              });
+            } else {
+              setTimeout(poll, 700);
+            }
+            closeSearch();
+            toast("Playing “" + track.title + "”.");
+          }).catch(function () { toast("Could not reach Spotify to play that song."); });
+        }
+        function renderSearchResults(items) {
+          var box = $("#searchResults");
+          box.innerHTML = "";
+          if (!items.length) { searchHint("No matches — try another song or artist."); return; }
+          items.forEach(function (t) {
+            if (!t || !t.uri) return;
+            var track = {
+              uri: t.uri,
+              title: t.name || "",
+              artist: t.artists ? t.artists.map(function (a) { return a.name; }).join(", ") : "",
+              album: t.album ? t.album.name : "",
+              art: t.album && t.album.images && t.album.images.length ? t.album.images[t.album.images.length - 1].url : ""
+            };
+            var row = document.createElement("button");
+            row.type = "button";
+            row.className = "search-row";
+            row.setAttribute("aria-label", "Play " + track.title + (track.artist ? " by " + track.artist : ""));
+            if (track.art) {
+              var im = document.createElement("img");
+              im.setAttribute("src", track.art);
+              im.setAttribute("alt", "");
+              row.appendChild(im);
+            } else {
+              var ph = document.createElement("span");
+              ph.className = "sr-ph";
+              ph.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 18.5a3.5 3.5 0 1 1-2-3.16V5.6c0-.4.27-.76.65-.87l10-2.5A1 1 0 0 1 19 3.2v11.3a3.5 3.5 0 1 1-2-3.16V6.07l-8 2v10.43z"/></svg>';
+              row.appendChild(ph);
+            }
+            var main = document.createElement("span");
+            main.className = "sr-main";
+            var title = document.createElement("span");
+            title.className = "sr-title";
+            title.style.display = "block";
+            title.textContent = track.title;
+            var sub = document.createElement("span");
+            sub.className = "sr-sub";
+            sub.style.display = "block";
+            sub.textContent = track.artist + (track.album ? " · " + track.album : "");
+            main.appendChild(title);
+            main.appendChild(sub);
+            row.appendChild(main);
+            row.addEventListener("click", function () { playSearchTrack(track); });
+            box.appendChild(row);
+          });
+        }
+        function runSearch(q) {
+          var seq = ++searchSeq;
+          searchHint("Searching Spotify…");
+          api("/search?type=track&limit=20&q=" + encodeURIComponent(q))
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (j) {
+              if (seq !== searchSeq) return;
+              if (!j || !j.tracks) { searchHint("Search didn't come back — check your connection and try again."); return; }
+              renderSearchResults(j.tracks.items || []);
+            })
+            .catch(function () {
+              if (seq !== searchSeq) return;
+              searchHint("Search didn't come back — check your connection and try again.");
+            });
+        }
+        $("#searchInput").addEventListener("input", function () {
+          var q = this.value.trim();
+          clearTimeout(searchTimer);
+          if (q.length < 2) {
+            searchSeq++;
+            searchHint("Type a song or artist — tap a result and it plays straight onto the vinyl.");
+            return;
+          }
+          if (needConnection()) return;
+          searchTimer = setTimeout(function () { runSearch(q); }, 350);
+        });
 
         /* ============ settings sheet ============ */
         function openSheet() { $("#sheet").classList.add("open"); }
