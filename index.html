@@ -309,21 +309,94 @@
         display: grid; place-items: center;
       }
       .platter { position: relative; width: min(54vw, 84cqh, 380px); aspect-ratio: 1; }
-      /* Right-hand control column: the volume and seek knobs side by
-         side at the top, then — grouped at the bottom — the transport
-         keys sitting directly above the song slider. */
+      /* Right-hand column, split in two: all controls grouped at the
+         top right of the deck (knobs, transport keys, song slider),
+         and the record crate at the bottom right. */
       .sidecol {
-        flex: 0 1 320px; min-width: 0; display: flex; flex-direction: column;
-        align-items: center; justify-content: space-evenly; gap: 28px; padding: 20px 14px 16px 6px;
+        flex: 0 1 340px; min-width: 0; min-height: 0; overflow-y: auto; scrollbar-width: none;
+        display: flex; flex-direction: column;
+        align-items: stretch; justify-content: flex-start; gap: 10px; padding: 8px 10px 8px 2px;
       }
+      .sidecol::-webkit-scrollbar { display: none; }
+      .controls-top {
+        width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 0 2px;
+      }
+      .controls-top .seekrow { width: 100%; }
       .knobs-row {
         display: flex; flex-direction: row; align-items: flex-start; justify-content: space-evenly;
-        gap: 32px; width: 100%; padding: 4px 6px 0;
+        gap: 24px; width: 100%; padding: 2px 6px 0;
       }
-      .bottom-controls {
-        width: 100%; display: flex; flex-direction: column; gap: 16px; padding: 0 2px;
+      /* ---------- record crate: 3 random picks from the current playlist ---------- */
+      .crate {
+        width: 100%; margin-top: 2px; padding-top: 8px;
+        border-top: 1px solid var(--wood-groove);
+        box-shadow: 0 -1px 0 var(--wood-rim);
       }
-      .bottom-controls .seekrow { width: 100%; }
+      .crate-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }
+      .crate-label {
+        font-family: "IBM Plex Mono", monospace; font-size: 9.5px; letter-spacing: 0.14em;
+        text-transform: uppercase; color: var(--wood-muted);
+        text-shadow: 0 1px 0 var(--wood-rim), 0 -1px 1px rgba(20, 10, 1, 0.3);
+      }
+      .crate-shuffle {
+        width: 30px; height: 30px; min-height: 30px; border-radius: 50%; flex: 0 0 auto;
+        border: 1px solid rgba(25, 13, 1, 0.5); padding: 0; display: grid; place-items: center;
+        background: radial-gradient(circle at 36% 30%, rgba(255,238,200,0.16), transparent 55%), var(--wood-dark);
+        color: var(--wood-ink);
+        box-shadow: inset 0 2px 4px rgba(255,238,200,0.16), inset 0 -3px 6px rgba(15,7,0,0.4), 0 1px 0 var(--wood-rim);
+      }
+      .crate-shuffle:active { box-shadow: inset 0 4px 8px rgba(15,7,0,0.6); }
+      .crate-shuffle svg { width: 15px; height: 15px; }
+      .crate-records { display: flex; gap: 8px; justify-content: space-between; margin-top: 8px; min-height: 86px; }
+      .crate-note {
+        margin: 10px 2px 2px; font-size: 11.5px; line-height: 1.4; color: var(--wood-muted);
+        text-shadow: 0 1px 0 var(--wood-rim);
+      }
+      .crate-note[hidden] { display: none; }
+      .mini-wrap { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+      .mini-record {
+        position: relative; width: 58px; height: 58px; border-radius: 50%; flex: 0 0 auto;
+        background:
+          radial-gradient(circle at 34% 30%, rgba(255,255,255,0.14), transparent 46%),
+          repeating-radial-gradient(circle, #0b0b0b 0 2px, #1a1a1a 2px 4px);
+        box-shadow: 0 6px 14px rgba(0,0,0,0.4), inset 0 0 0 1px #000, inset 0 0 12px rgba(0,0,0,0.75);
+        touch-action: none; cursor: grab;
+      }
+      .mini-record:active { cursor: grabbing; }
+      .mini-record img {
+        position: absolute; left: 50%; top: 50%; width: 44%; height: 44%;
+        transform: translate(-50%, -50%); border-radius: 50%; object-fit: cover; display: block;
+        box-shadow: 0 0 0 1px rgba(0,0,0,0.4); pointer-events: none;
+      }
+      .mini-record .mini-hole {
+        position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; border-radius: 50%;
+        transform: translate(-50%, -50%);
+        background: radial-gradient(circle at 35% 30%, #fff8e6, var(--brass) 60%, #6d5518);
+        box-shadow: 0 0 0 1px rgba(0,0,0,0.45); pointer-events: none;
+      }
+      .mini-title {
+        font-size: 10.5px; font-weight: 700; line-height: 1.2; text-align: center; color: var(--wood-ink);
+        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 100%;
+        text-shadow: 0 1px 0 var(--wood-rim);
+      }
+      .mini-artist {
+        font-size: 10px; font-weight: 600; line-height: 1.2; text-align: center; color: var(--wood-muted);
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+      }
+      .drag-ghost {
+        position: fixed; z-index: 90; width: 64px; height: 64px; border-radius: 50%;
+        pointer-events: none; transform: translate(-50%, -50%);
+        background:
+          radial-gradient(circle at 34% 30%, rgba(255,255,255,0.16), transparent 46%),
+          repeating-radial-gradient(circle, #0b0b0b 0 2px, #1d1d1d 2px 4px);
+        box-shadow: 0 14px 28px rgba(0,0,0,0.5), inset 0 0 0 1px #000;
+        opacity: 0.96;
+      }
+      .drag-ghost img {
+        position: absolute; left: 50%; top: 50%; width: 44%; height: 44%;
+        transform: translate(-50%, -50%); border-radius: 50%; object-fit: cover; display: block;
+      }
+      .platter-wrap.drop-hover .platter { outline: 2px solid var(--brass-bright); outline-offset: 10px; border-radius: 50%; }
       /* shallow circular recess the platter sits in, carved into the wood */
       .platter::before {
         content: ""; position: absolute; inset: -7.5%; border-radius: 50%;
@@ -552,9 +625,9 @@
       @media (max-width: 600px) {
         .deck-row { flex-direction: column; gap: 16px; }
         .platter { width: min(58vw, 34cqh, 300px); }
-        .sidecol { flex: 0 0 auto; width: 100%; flex-direction: column; flex-wrap: nowrap; justify-content: space-evenly; gap: 20px; padding: 10px 12px 8px; }
+        .sidecol { flex: 0 0 auto; width: 100%; flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; gap: 10px; padding: 10px 12px 8px; }
         .knobs-row { gap: 28px; justify-content: space-evenly; padding-top: 2px; }
-        .bottom-controls { gap: 14px; }
+        .controls-top { gap: 8px; }
         .knob { width: 58px; height: 58px; }
       }
       .device-name {
@@ -702,6 +775,7 @@
           </div>
 
           <div class="sidecol">
+          <div class="controls-top">
           <div class="knobs-row">
             <div class="volknob-wrap">
               <div class="knob" id="volKnob" role="slider" tabindex="0" aria-label="Volume"
@@ -718,9 +792,6 @@
               <span class="vol-label">SEEK · <span id="seekPct">0%</span></span>
             </div>
           </div>
-          <span class="device-name" id="deviceName"></span>
-
-          <div class="bottom-controls">
           <div class="transport">
             <button class="tbtn small" id="shuffleBtn" aria-label="Shuffle" type="button">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="M4 4l5 5"/></svg>
@@ -745,6 +816,17 @@
             <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Seek" />
             <time id="tDur">0:00</time>
           </div>
+          <span class="device-name" id="deviceName"></span>
+          </div>
+          <div class="crate" id="crate">
+            <div class="crate-head">
+              <span class="crate-label">Crate · From this playlist</span>
+              <button class="crate-shuffle" id="crateShuffleBtn" type="button" aria-label="Shuffle crate — deal three new random songs">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="M4 4l5 5"/></svg>
+              </button>
+            </div>
+            <div class="crate-records" id="crateRecords"></div>
+            <p class="crate-note" id="crateNote">Play a playlist and three picks will appear here. Drag one onto the big vinyl to play it, or tap it.</p>
           </div>
           </div>
           </div>
@@ -873,7 +955,9 @@
           seeking: false, postureMode: "auto", posture: "flex",
           pollTimer: null, pollCount: 0,
           nextUp: null, showTr: false,
-          sdkPlayer: null, sdkDeviceId: null, sdkReady: false, sdkFailed: false
+          sdkPlayer: null, sdkDeviceId: null, sdkReady: false, sdkFailed: false,
+          contextUri: null, contextType: null,
+          cratePool: [], cratePicks: [], crateForContext: null, crateLoading: false
         };
 
         /* ============ toast ============ */
@@ -1159,6 +1243,14 @@
             }
             state.shuffle = !!j.shuffle_state;
             state.repeat = j.repeat_state || "off";
+            if (j.context && j.context.uri) {
+              state.contextUri = j.context.uri;
+              state.contextType = j.context.type || null;
+            } else {
+              state.contextUri = null;
+              state.contextType = null;
+            }
+            maybeFetchCratePool();
             var item = j.item;
             if (!item) { setNothingPlaying(); return; }
             var changed = item.id !== state.trackId;
@@ -1928,6 +2020,230 @@
           } else im.style.display = "none";
         }
 
+        /* ============ record crate: 3 random songs from the current playlist ============
+           The deck's bottom-right crate. The current playlist is the
+           playback context Spotify reports on every poll
+           (context.type === "playlist"); its tracks are fetched once
+           per playlist and three are dealt at random. The shuffle
+           button in the crate head deals a fresh three.
+           Dragging a little record onto the big vinyl plays it, and
+           a plain tap plays it too as a fallback.
+           Gesture lock (same as spin-to-scrub on the big vinyl):
+           .mini-record has touch-action: none in CSS, the pointer is
+           captured on pointerdown, and pointermove is preventDefaulted,
+           so the drag stays inside the player and the browser never
+           reads it as a back / navigation swipe. */
+        function parsePlaylistId(uri) {
+          if (!uri) return null;
+          var parts = String(uri).split(":");
+          return parts.length >= 3 && parts[1] === "playlist" ? parts[2] : null;
+        }
+        function maybeFetchCratePool() {
+          if (!state.access) return;
+          if (state.contextType !== "playlist" || !state.contextUri) {
+            if (state.crateForContext !== state.contextUri) {
+              state.crateForContext = state.contextUri;
+              state.cratePool = [];
+              state.cratePicks = [];
+              renderCrate();
+            }
+            return;
+          }
+          if (state.crateForContext === state.contextUri && (state.cratePool.length || state.crateLoading)) return;
+          var pid = parsePlaylistId(state.contextUri);
+          if (!pid) return;
+          state.crateForContext = state.contextUri;
+          state.crateLoading = true;
+          renderCrate();
+          api("/playlists/" + encodeURIComponent(pid) + "/tracks?limit=100")
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (j) {
+              state.crateLoading = false;
+              if (!j || !j.items) { renderCrate(); return; }
+              if (state.crateForContext !== state.contextUri) return;
+              var pool = [];
+              j.items.forEach(function (it) {
+                var t = it && it.track;
+                if (!t || !t.id || !t.uri) return;
+                pool.push({
+                  id: t.id,
+                  uri: t.uri,
+                  title: t.name || "",
+                  artist: t.artists ? t.artists.map(function (a) { return a.name; }).join(", ") : "",
+                  art: t.album && t.album.images && t.album.images.length ? t.album.images[t.album.images.length - 1].url : ""
+                });
+              });
+              state.cratePool = pool;
+              dealCrate();
+            })
+            .catch(function () { state.crateLoading = false; renderCrate(); });
+        }
+        function dealCrate() {
+          if (!state.cratePool.length) { state.cratePicks = []; renderCrate(); return; }
+          var prevIds = state.cratePicks.map(function (p) { return p.id; }).join(",");
+          var best = null;
+          for (var attempt = 0; attempt < 6; attempt++) {
+            var copy = state.cratePool.slice();
+            for (var i = copy.length - 1; i > 0; i--) {
+              var k = Math.floor(Math.random() * (i + 1));
+              var tmp = copy[i]; copy[i] = copy[k]; copy[k] = tmp;
+            }
+            best = copy.slice(0, Math.min(3, copy.length));
+            if (state.cratePool.length <= 3) break;
+            if (best.map(function (p) { return p.id; }).join(",") !== prevIds) break;
+          }
+          state.cratePicks = best || [];
+          renderCrate();
+        }
+        function renderCrate() {
+          var box = $("#crateRecords");
+          var note = $("#crateNote");
+          if (!box || !note) return;
+          box.innerHTML = "";
+          if (!state.cratePicks.length) {
+            note.hidden = false;
+            note.textContent = state.crateLoading
+              ? "Loading picks from this playlist…"
+              : state.contextType === "playlist"
+                ? "No playable songs found in this playlist."
+                : "Play a playlist and three picks will appear here. Drag one onto the big vinyl to play it, or tap it.";
+            return;
+          }
+          note.hidden = true;
+          state.cratePicks.forEach(function (track) {
+            var wrap = document.createElement("div");
+            wrap.className = "mini-wrap";
+            var rec = document.createElement("div");
+            rec.className = "mini-record";
+            rec.setAttribute("role", "button");
+            rec.setAttribute("tabindex", "0");
+            rec.setAttribute("aria-label", "Play " + track.title + (track.artist ? " by " + track.artist : "") + " — drag onto the vinyl or tap");
+            if (track.art) {
+              var im = document.createElement("img");
+              im.setAttribute("src", track.art);
+              im.setAttribute("alt", "");
+              rec.appendChild(im);
+            }
+            var hole = document.createElement("span");
+            hole.className = "mini-hole";
+            rec.appendChild(hole);
+            var title = document.createElement("span");
+            title.className = "mini-title";
+            title.textContent = track.title;
+            var artist = document.createElement("span");
+            artist.className = "mini-artist";
+            artist.textContent = track.artist;
+            wrap.appendChild(rec);
+            wrap.appendChild(title);
+            if (track.artist) wrap.appendChild(artist);
+            box.appendChild(wrap);
+            attachCrateDrag(rec, track);
+          });
+        }
+        function playCrateTrack(track) {
+          if (!track || needConnection()) return;
+          var body = (state.contextType === "playlist" && state.contextUri)
+            ? { context_uri: state.contextUri, offset: { uri: track.uri } }
+            : { uris: [track.uri] };
+          var path = "/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : "");
+          api(path, { method: "PUT", body: body }).then(function (r) {
+            if (r && r.status === 403) { toast("Spotify Premium is required for playback control."); return; }
+            if (r && r.status === 404) {
+              startOnSdkPlayer(function (ok) {
+                if (ok) {
+                  setTimeout(function () {
+                    var retryPath = "/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : "");
+                    api(retryPath, { method: "PUT", body: body }).then(function () { setTimeout(poll, 700); }).catch(function () {});
+                  }, 500);
+                } else {
+                  toast("No Spotify device awake. Open the Spotify app on your phone, then try again.", 6000);
+                }
+              });
+              return;
+            }
+            setTimeout(poll, 700);
+          }).catch(function () { toast("Could not reach Spotify to play that song."); });
+        }
+        /* Drag with gesture lock: touch-action:none (CSS) + pointer
+           capture + preventDefault on down/move keep the swipe inside
+           the player, exactly like the big vinyl's spin-to-scrub. */
+        function attachCrateDrag(el, track) {
+          var drag = null;
+          el.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+          el.addEventListener("pointerdown", function (e) {
+            drag = { x: e.clientX, y: e.clientY, moved: 0, ghost: null, over: false, t: Date.now() };
+            if (el.setPointerCapture) { try { el.setPointerCapture(e.pointerId); } catch (err) {} }
+            e.preventDefault();
+          });
+          el.addEventListener("pointermove", function (e) {
+            if (!drag) return;
+            e.preventDefault();
+            var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+            drag.moved = Math.max(drag.moved, Math.sqrt(dx * dx + dy * dy));
+            if (drag.moved > 7 && !drag.ghost) {
+              var g = document.createElement("div");
+              g.className = "drag-ghost";
+              if (track.art) {
+                var gim = document.createElement("img");
+                gim.setAttribute("src", track.art);
+                gim.setAttribute("alt", "");
+                g.appendChild(gim);
+              }
+              document.body.appendChild(g);
+              drag.ghost = g;
+            }
+            if (drag.ghost) {
+              drag.ghost.style.left = e.clientX + "px";
+              drag.ghost.style.top = e.clientY + "px";
+              var wrap = document.querySelector(".platter-wrap");
+              var vr = $("#vinyl") ? $("#vinyl").getBoundingClientRect() : null;
+              drag.over = !!(vr && e.clientX >= vr.left && e.clientX <= vr.right && e.clientY >= vr.top && e.clientY <= vr.bottom);
+              if (wrap) wrap.classList.toggle("drop-hover", drag.over);
+            }
+          });
+          function endDrag(e) {
+            if (!drag) return;
+            var wasDrag = drag.moved > 7;
+            var wasOver = drag.over;
+            var ghost = drag.ghost;
+            drag = null;
+            if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost);
+            var wrap = document.querySelector(".platter-wrap");
+            if (wrap) wrap.classList.remove("drop-hover");
+            if (e) e.preventDefault();
+            if (wasDrag) {
+              if (wasOver) playCrateTrack(track);
+            } else {
+              /* Tap fallback: a press that barely moves plays the song. */
+              playCrateTrack(track);
+            }
+          }
+          el.addEventListener("pointerup", endDrag);
+          el.addEventListener("pointercancel", function (e) {
+            if (drag && drag.ghost && drag.ghost.parentNode) drag.ghost.parentNode.removeChild(drag.ghost);
+            drag = null;
+            var wrap = document.querySelector(".platter-wrap");
+            if (wrap) wrap.classList.remove("drop-hover");
+            if (e) e.preventDefault();
+          });
+          el.addEventListener("keydown", function (e) {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); playCrateTrack(track); }
+          });
+        }
+        var crateShuffleBtn = $("#crateShuffleBtn");
+        if (crateShuffleBtn) {
+          crateShuffleBtn.addEventListener("click", function () {
+            if (needConnection()) return;
+            if (!state.cratePool.length) {
+              maybeFetchCratePool();
+              if (state.contextType !== "playlist") toast("Play a playlist first — the crate deals from what's playing.");
+              else if (!state.crateLoading) toast("No songs to deal from this playlist yet.");
+              return;
+            }
+            dealCrate();
+          });
+        }
+
         /* ============ what's next (queue) ============ */
         function fetchQueue() {
           if (!state.access) return;
@@ -2139,6 +2455,7 @@
           applyPosture();
           renderVolume();
           renderSeekKnob();
+          renderCrate();
           var params = new URLSearchParams(window.location.search);
           var code = params.get("code");
           var err = params.get("error");
