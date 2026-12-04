@@ -346,11 +346,14 @@
         width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 0 2px;
       }
       .controls-top .seekrow { width: 100%; }
-      /* Knobs pulled closer together so the tempo LED readout fits
-         on the same row, beside the seek knob. */
+      /* Knobs and the tempo LED readout share one row, spread
+         edge to edge across exactly the same width as the
+         transport row below it (same min(100%, 320px), both
+         centred in the column), so the two rows start and end
+         on the same left and right edges. */
       .knobs-row {
-        display: flex; flex-direction: row; align-items: flex-start; justify-content: center;
-        gap: 14px; width: 100%; padding: 2px 6px 0;
+        display: flex; flex-direction: row; align-items: flex-start; justify-content: space-between;
+        gap: 8px; width: min(100%, 320px); align-self: center; padding: 2px 0 0;
       }
       /* ---------- record crate: 3 random picks from the current playlist ---------- */
       .crate {
@@ -572,7 +575,7 @@
          whole strip sits in a single slot routed into the wood, and
          each key presses deeper into the slot when tapped. */
       .transport {
-        align-self: center; display: flex; gap: 0; width: min(100%, 292px);
+        align-self: center; display: flex; gap: 0; width: min(100%, 320px);
         border-radius: 8px; overflow: hidden;
         background: var(--wood-groove);
         border: 1px solid rgba(25, 13, 1, 0.6);
@@ -722,7 +725,7 @@
            column below the platter here), so nothing about the
            stacked layout can put it back over the record. */
         .sidecol { flex: 0 0 auto; width: 100%; flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; gap: 10px; padding: 10px 12px 8px; }
-        .knobs-row { gap: 12px; justify-content: center; padding-top: 2px; }
+        .knobs-row { gap: 8px; justify-content: space-between; padding-top: 2px; }
         .controls-top { gap: 8px; }
         .knob { width: 58px; height: 58px; }
       }
