@@ -107,6 +107,15 @@
         grid-template-rows: 1fr 3px 1fr;
       }
       body[data-posture="flat"] #app { grid-template-rows: 42fr 3px 58fr; }
+      /* Fullscreen always splits dead centre, whatever the posture
+         sensor or the posture setting says: fullscreen is the
+         half-folded listening mode and the hinge sits at the middle
+         of the screen. This rule outranks the flat split above, so no
+         posture state can pull the deck over the hinge line while
+         fullscreen is up — the split no longer depends on any
+         captured or held value. */
+      html:fullscreen body[data-posture] #app,
+      body.fs-on[data-posture] #app { grid-template-rows: 1fr 3px 1fr; }
 
       /* ---------- halves ---------- */
       #topHalf, #bottomHalf {
@@ -338,15 +347,30 @@
         text-transform: uppercase; color: var(--wood-muted);
         text-shadow: 0 1px 0 var(--wood-rim), 0 -1px 1px rgba(20, 10, 1, 0.3);
       }
+      /* The crate shuffle is one of the cassette transport keys, not a
+         round wooden knob: same square key face, same monotone icon
+         treatment and press-in shadow as the .tbtn keys, so it reads
+         as part of the same control set. */
       .crate-shuffle {
-        width: 30px; height: 30px; min-height: 30px; border-radius: 50%; flex: 0 0 auto;
-        border: 1px solid rgba(25, 13, 1, 0.5); padding: 0; display: grid; place-items: center;
-        background: radial-gradient(circle at 36% 30%, rgba(255,238,200,0.16), transparent 55%), var(--wood-dark);
+        width: 34px; height: 34px; min-height: 34px; border-radius: 7px; flex: 0 0 auto;
+        border: 1px solid rgba(25, 13, 1, 0.6); padding: 0; display: grid; place-items: center;
+        background:
+          radial-gradient(circle at 38% 30%, rgba(255, 238, 200, 0.10), transparent 52%),
+          linear-gradient(180deg, rgba(20, 10, 1, 0.34), rgba(20, 10, 1, 0.16) 55%, rgba(255, 238, 200, 0.06));
+        background-color: var(--wood-dark);
         color: var(--wood-ink);
-        box-shadow: inset 0 2px 4px rgba(255,238,200,0.16), inset 0 -3px 6px rgba(15,7,0,0.4), 0 1px 0 var(--wood-rim);
+        box-shadow:
+          inset 0 3px 7px rgba(15, 7, 0, 0.6),
+          inset 0 -2px 4px rgba(255, 238, 200, 0.14),
+          0 1px 0 var(--wood-rim);
+        transition: box-shadow .12s ease;
       }
-      .crate-shuffle:active { box-shadow: inset 0 4px 8px rgba(15,7,0,0.6); }
-      .crate-shuffle svg { width: 15px; height: 15px; }
+      .crate-shuffle:active {
+        box-shadow:
+          inset 0 7px 13px rgba(15, 7, 0, 0.85),
+          inset 0 -1px 3px rgba(255, 238, 200, 0.08);
+      }
+      .crate-shuffle svg { width: 17px; height: 17px; filter: drop-shadow(0 1px 0 rgba(255, 238, 200, 0.14)) drop-shadow(0 -1px 1px rgba(15, 7, 0, 0.35)); }
       .crate-records { display: flex; gap: 8px; justify-content: space-between; margin-top: 8px; min-height: 86px; }
       .crate-note {
         margin: 10px 2px 2px; font-size: 11.5px; line-height: 1.4; color: var(--wood-muted);
@@ -878,7 +902,7 @@
         <p style="margin-top:6px;">You’ll stay signed in on this device — reopening the page reconnects automatically. Tap Disconnect to sign out. Playback needs Spotify Premium. The music can start right here in the player; if the in-page player can't start, open the Spotify app on your phone and it will play there instead.</p>
 
         <h3>Layout</h3>
-        <p>Posture: Auto follows the Fold's hinge sensor. Flex locks the hard 50/50 split; Flat gives the deck a little more room.</p>
+        <p>Posture: Auto follows the Fold's hinge sensor. Flex locks the hard 50/50 split; Flat gives the deck a little more room. Full screen always splits 50/50, whichever posture is set.</p>
         <div class="seg" id="postureSeg">
           <button type="button" data-mode="auto" class="on">Auto</button>
           <button type="button" data-mode="flex">Flex</button>
@@ -959,7 +983,7 @@
           playing: false, deviceId: null, deviceName: "",
           shuffle: false, repeat: "off", volume: 50,
           lines: [], lineIdx: -2, lyricsFor: null,
-          lyricsState: "none", lyricsTs: 0, lyricsTries: 0, fsHold: null,
+          lyricsState: "none", lyricsTs: 0, lyricsTries: 0,
           seeking: false, postureMode: "auto", posture: "flex",
           pollTimer: null, pollCount: 0,
           nextUp: null, showTr: false,
@@ -2493,24 +2517,29 @@
         /* ============ posture ============ */
         function applyPosture() {
           var eff;
-          if (state.postureMode !== "auto") {
-            eff = state.postureMode;
-          } else if (state.fsHold) {
-            eff = state.fsHold;
-          } else if (document.fullscreenElement) {
-            /* In fullscreen the hinge sensor cannot be trusted: Chrome
+          if (document.fullscreenElement) {
+            /* Fullscreen is the half-folded listening mode, and its
+               split is not negotiable: always dead centre on the
+               hinge. The hinge sensor cannot be trusted here — Chrome
                re-reports a half-folded Fold as flat (continuous) during
                the fullscreen transition and the portrait lock that
-               follows it. Deriving the split from the sensor mid-session
-               is what flipped fullscreen to 42/58 — bottom half larger,
-               spilling over the hinge line — so while fullscreen is up,
-               keep the split that is already rendered and never
-               re-derive it from a sensor report. */
-            eff = document.body.getAttribute("data-posture") || state.posture;
+               follows it, and earlier attempts to hold the
+               pre-fullscreen split through that noise kept leaking:
+               a long enough lock bounce dropped the hold, the sensor's
+               "flat" got applied, and the session stayed 42/58 with
+               the deck spilling over the hinge line. So while
+               fullscreen is up the sensor and the posture setting are
+               simply never consulted — and the CSS pins the same
+               50/50 rows off :fullscreen itself, so the split holds
+               even if this state were somehow wrong. */
+            eff = "flex";
+          } else if (state.postureMode !== "auto") {
+            eff = state.postureMode;
           } else {
             eff = state.posture;
           }
           document.body.setAttribute("data-posture", eff);
+          document.body.classList.toggle("fs-on", !!document.fullscreenElement);
           $("#postureBadge").textContent = eff === "flat" ? "FLAT" : "FLEX · 50/50";
         }
         function readDevicePosture() {
@@ -2522,53 +2551,19 @@
           readDevicePosture();
           navigator.devicePosture.addEventListener("change", function () {
             readDevicePosture();
-            /* Entering fullscreen + portrait lock on a half-folded Fold can
-               make the browser re-report the posture as continuous (flat),
-               which flipped the split to 42/58 mid-session. While a
-               fullscreen hold is up, never re-apply from a posture report:
-               fsHold (captured at the fullscreen click) decides the split. */
-            if (!document.fullscreenElement && !state.fsHold) applyPosture();
+            /* Safe to apply unconditionally: applyPosture ignores the
+               sensor entirely while fullscreen is up, so a mid-session
+               "flat" report can no longer flip the split. */
+            applyPosture();
           });
         }
-        var fsExitTimer = null;
-        /* Release the fullscreen split hold only once fullscreen has
-           stayed off for a good while. The portrait lock that follows
-           entering fullscreen can bounce fullscreen off and back on, and
-           the bounce can take well over a second on a Fold while the
-           lock and relayout settle; the old 1.2s window let the hold
-           drop mid-bounce, after which the re-entry captured the
-           sensor's mid-transition "flat" and kept 42/58 all session.
-           Four seconds is far beyond any lock bounce — and a re-entry
-           after that long can only be a fresh tap on the Full screen
-           button, which captures the on-screen split again anyway. */
-        function releaseFsHoldSoon() {
-          if (fsExitTimer) clearTimeout(fsExitTimer);
-          fsExitTimer = setTimeout(function () {
-            fsExitTimer = null;
-            if (!document.fullscreenElement) {
-              state.fsHold = null;
-              readDevicePosture();
-              applyPosture();
-            }
-          }, 4000);
-        }
         document.addEventListener("fullscreenchange", function () {
-          if (document.fullscreenElement) {
-            if (fsExitTimer) { clearTimeout(fsExitTimer); fsExitTimer = null; }
-            if (!state.fsHold) {
-              /* Capture the split that is on screen — the same source
-                 goFullscreen uses — never the raw sensor value. By the
-                 time this event fires, the sensor may already have
-                 flipped to flat for the transition, and capturing it
-                 here locked the whole fullscreen session into 42/58. */
-              state.fsHold = state.postureMode === "auto"
-                ? (document.body.getAttribute("data-posture") || "flex")
-                : state.postureMode;
-            }
-            applyPosture();
-          } else {
-            releaseFsHoldSoon();
-          }
+          /* Entering or leaving fullscreen is the one moment the split
+             rule changes: applyPosture pins 50/50 for as long as
+             fullscreen lasts and hands the split back to the posture
+             setting the moment it ends. There is no hold state and no
+             release timer, so there is nothing left to leak. */
+          applyPosture();
         });
         $("#postureSeg").addEventListener("click", function (e) {
           var b = e.target.closest("button[data-mode]");
@@ -2582,16 +2577,6 @@
         /* ============ fullscreen + portrait lock ============ */
         function goFullscreen() {
           var el = document.documentElement;
-          /* Snapshot the split that is on screen at the moment of the
-             click, before the fullscreen transition starts. During the
-             transition — and the portrait lock right after — the browser
-             can re-report the Fold's posture as flat, so any capture
-             taken from the sensor after this point can hold the wrong
-             (42/58) split. The attribute on <body> is what the user is
-             actually looking at, so that is what fullscreen must keep. */
-          if (!state.fsHold) {
-            state.fsHold = document.body.getAttribute("data-posture") || "flex";
-          }
           var req = el.requestFullscreen ? el.requestFullscreen() : null;
           if (req && req.then) {
             req.then(function () {
@@ -2600,19 +2585,10 @@
                 screen.orientation.lock("portrait").catch(function () {});
               }
             }).catch(function () {
-              /* Don't drop the hold on the spot: a request can reject
-                 while a fullscreen session is still engaging around the
-                 portrait lock, and clearing the hold here would hand the
-                 split straight back to the mid-transition sensor. The
-                 debounced release lets a live session cancel it via
-                 fullscreenchange; if fullscreen truly never engaged,
-                 the hold simply lapses a few seconds later. */
-              releaseFsHoldSoon();
               applyPosture();
               toast("Fullscreen isn't available here — the layout is still portrait-sized.");
             });
           } else {
-            releaseFsHoldSoon();
             applyPosture();
             toast("Fullscreen isn't available in this browser.");
           }
