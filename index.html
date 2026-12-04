@@ -739,33 +739,48 @@
       }
       #sheet.open { display: block; }
       .sheet-card {
-        position: absolute; left: 0; right: 0; bottom: 0; max-height: 88dvh; overflow-y: auto;
+        position: absolute; left: 50%; transform: translateX(-50%); bottom: 0;
+        width: min(100%, 480px); max-height: 78dvh; overflow-y: auto;
         background: var(--bg); color: var(--ink);
-        border-radius: 18px 18px 0 0; padding: 18px 20px calc(18px + env(safe-area-inset-bottom));
+        border-radius: 14px 14px 0 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
         box-shadow: var(--shadow);
       }
-      .sheet-card h2 { margin: 0 0 4px; font-size: 19px; font-weight: 800; }
-      .sheet-card h3 { margin: 20px 0 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-      .sheet-card p, .sheet-card li { font-size: 13.5px; line-height: 1.55; color: var(--muted); }
-      .sheet-card ol { margin: 6px 0; padding-left: 20px; }
+      .sheet-card h2 { margin: 0; font-size: 15px; font-weight: 800; line-height: 1.2; }
       .sheet-card a { color: var(--brass); font-weight: 600; }
-      .field { display: flex; gap: 8px; margin-top: 6px; }
+      .sheet-card .btn { min-height: 36px; height: 36px; border-radius: 8px; padding: 0 10px; font-size: 12.5px; }
+      .sheet-head { display: flex; align-items: center; justify-content: space-between; min-height: 32px; padding-right: 36px; }
+      /* Compact rows: name on the left, control on the right, nothing else. */
+      .set { display: flex; align-items: center; gap: 10px; padding: 7px 0; }
+      .set + .set { border-top: 1px solid var(--line); }
+      .set-name { flex: 0 0 78px; font-size: 13px; font-weight: 700; line-height: 1.2; }
+      .set-ctl { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+      .set-status { margin: 0; font-size: 11px; line-height: 1.3; color: var(--muted); font-family: "IBM Plex Mono", monospace; }
+      .set-status:empty { display: none; }
+      .field { display: flex; gap: 6px; }
       .field input {
-        flex: 1; min-width: 0; min-height: 46px; border-radius: 10px; padding: 0 12px;
+        flex: 1; min-width: 0; min-height: 36px; height: 36px; border-radius: 8px; padding: 0 10px;
         border: 1px solid var(--line); background: var(--panel); color: var(--ink);
-        font-family: "IBM Plex Mono", monospace; font-size: 12.5px;
+        font-family: "IBM Plex Mono", monospace; font-size: 11.5px;
       }
-      .seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-top: 6px; }
-      .seg button { flex: 1; min-height: 44px; border: 0; background: transparent; color: var(--muted); font-weight: 700; font-size: 13.5px; }
+      .sheet-card .uri-box input { min-height: 36px; height: 36px; border-radius: 8px; font-size: 11px; padding: 0 10px; }
+      .seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+      .seg button { flex: 1; min-height: 36px; height: 36px; border: 0; background: transparent; color: var(--muted); font-weight: 700; font-size: 12.5px; padding: 0 4px; white-space: nowrap; }
       .seg button.on { background: var(--btn); color: var(--btn-ink); }
-      .sheet-close { position: absolute; top: 12px; right: 14px; }
-      /* Spotify setup (redirect URI, app creation, Client ID) is a
-         one-time chore, so it lives collapsed under this disclosure —
-         the sheet opens on the controls that are actually used. */
-      details.advanced { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 14px; }
+      .sheet-card .btnrow { gap: 6px; flex-wrap: nowrap; }
+      .sheet-close { position: absolute; top: 8px; right: 10px; width: 32px; height: 32px; min-height: 32px; }
+      .sheet-close svg { width: 16px; height: 16px; }
+      /* One-time Spotify setup, collapsed by default. */
+      details.advanced { margin-top: 2px; border-top: 1px solid var(--line); padding-top: 9px; }
       details.advanced summary {
-        cursor: pointer; font-size: 13px; font-weight: 700; letter-spacing: 0.08em;
-        text-transform: uppercase; color: var(--muted);
+        cursor: pointer; font-size: 12px; font-weight: 700; color: var(--muted);
+        padding: 2px 0 4px; list-style-position: outside;
+      }
+      details.advanced .set-name { flex-basis: 78px; font-size: 12px; }
+      .dash-link { display: inline-block; margin: 2px 0 4px 88px; font-size: 12px; }
+      @media (max-width: 380px) {
+        .set-name { flex-basis: 68px; font-size: 12.5px; }
+        details.advanced .set-name { flex-basis: 68px; }
+        .dash-link { margin-left: 78px; }
       }
 
       /* ---------- toast + rotate ---------- */
@@ -972,68 +987,74 @@
         <button class="iconbtn sheet-close" id="sheetClose" aria-label="Close settings">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
-        <h2>Settings</h2>
-        <p>The controls you actually use — sleep, sound and layout. The one-time Spotify setup lives tucked away at the bottom.</p>
+        <div class="sheet-head"><h2>Settings</h2></div>
 
-        <h3>Sleep timer</h3>
-        <p>When the time runs out, the volume fades down gently over about ten seconds and the music pauses. While a timer is running, a small moon appears up top — tap it to see the time left or cancel.</p>
-        <div class="seg" id="sleepSeg">
-          <button type="button" data-mins="0" class="on">Off</button>
-          <button type="button" data-mins="15">15 min</button>
-          <button type="button" data-mins="30">30 min</button>
-          <button type="button" data-mins="60">60 min</button>
+        <div class="set">
+          <span class="set-name" id="sleepLabel">Sleep</span>
+          <div class="set-ctl">
+            <div class="seg" id="sleepSeg" role="group" aria-labelledby="sleepLabel">
+              <button type="button" data-mins="0" class="on">Off</button>
+              <button type="button" data-mins="15">15m</button>
+              <button type="button" data-mins="30">30m</button>
+              <button type="button" data-mins="60">60m</button>
+            </div>
+            <p class="set-status" id="sleepStatus"></p>
+          </div>
         </div>
-        <p id="sleepStatus" style="margin-top:6px;"></p>
 
-        <h3>Vinyl crackle</h3>
-        <p>A very soft crackle layered under the music, like a real record — barely there.</p>
-        <div class="seg" id="crackleSeg">
-          <button type="button" data-on="1" class="on">On</button>
-          <button type="button" data-on="0">Off</button>
+        <div class="set">
+          <span class="set-name" id="crackleLabel">Crackle</span>
+          <div class="set-ctl">
+            <div class="seg" id="crackleSeg" role="group" aria-labelledby="crackleLabel">
+              <button type="button" data-on="1" class="on">On</button>
+              <button type="button" data-on="0">Off</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="set">
+          <span class="set-name">Spotify</span>
+          <div class="set-ctl">
+            <div class="btnrow">
+              <button class="btn spotify" id="connectSettingsBtn" type="button" disabled>Connect</button>
+              <button class="btn" id="disconnectBtn" type="button">Disconnect</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="set">
+          <span class="set-name" id="layoutLabel">Layout</span>
+          <div class="set-ctl">
+            <div class="seg" id="postureSeg" role="group" aria-labelledby="layoutLabel">
+              <button type="button" data-mode="auto" class="on">Auto</button>
+              <button type="button" data-mode="flex">Flex</button>
+              <button type="button" data-mode="flat">Flat</button>
+            </div>
+            <button class="btn" id="fsBtn2" type="button">Full screen</button>
+          </div>
         </div>
 
         <details class="advanced">
-        <summary>Spotify setup — only needed once</summary>
-        <p>Log this player into Spotify with your own developer app. It takes about five minutes, once.</p>
-
-        <h3>1 · Redirect URI</h3>
-        <p>In your Spotify app's settings, add this exact address as a Redirect URI:</p>
-        <div class="uri-box" style="margin-top:6px;">
-          <input id="redirectUriSettings" readonly value="" aria-label="Redirect URI" />
-        </div>
-        <p style="margin-top:6px;">It must be this page's public address — long-press the field to copy it. If the address above looks like an internal Muse link, open the shared public link in Chrome first, then use the address shown there.</p>
-
-        <h3>2 · Create the Spotify app</h3>
-        <ol>
-          <li>Go to <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> and log in.</li>
-          <li>Create app — name it anything, e.g. “Fold Vinyl Player”.</li>
-          <li>Paste the redirect URI above into the app, tick the terms, save.</li>
-          <li>Copy the app's <strong>Client ID</strong> and paste it here:</li>
-        </ol>
-        <div class="field">
-          <input id="clientIdInput" placeholder="Spotify Client ID" value="bda3c136394d4191978e37639dfb81cb" autocomplete="off" spellcheck="false" />
-          <button class="btn primary" id="saveClientId" type="button">Save</button>
-        </div>
-
+          <summary>Spotify setup</summary>
+          <div class="set">
+            <span class="set-name">Redirect URI</span>
+            <div class="set-ctl">
+              <div class="uri-box">
+                <input id="redirectUriSettings" readonly value="" aria-label="Redirect URI" />
+              </div>
+            </div>
+          </div>
+          <div class="set">
+            <span class="set-name">Client ID</span>
+            <div class="set-ctl">
+              <div class="field">
+                <input id="clientIdInput" placeholder="Client ID" value="bda3c136394d4191978e37639dfb81cb" autocomplete="off" spellcheck="false" aria-label="Spotify Client ID" />
+                <button class="btn primary" id="saveClientId" type="button">Save</button>
+              </div>
+            </div>
+          </div>
+          <a class="dash-link" href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify Dashboard ↗</a>
         </details>
-
-        <h3>Spotify</h3>
-        <div class="btnrow">
-          <button class="btn spotify" id="connectSettingsBtn" type="button" disabled>Connect Spotify</button>
-          <button class="btn" id="disconnectBtn" type="button">Disconnect</button>
-        </div>
-        <p style="margin-top:6px;">You’ll stay signed in on this device — reopening the page reconnects automatically. Tap Disconnect to sign out. Playback needs Spotify Premium. The music can start right here in the player; if the in-page player can't start, open the Spotify app on your phone and it will play there instead.</p>
-
-        <h3>Layout</h3>
-        <p>Posture: Auto follows the Fold's hinge sensor. Flex locks the hard 50/50 split; Flat gives the deck a little more room. Full screen always splits 50/50, whichever posture is set.</p>
-        <div class="seg" id="postureSeg">
-          <button type="button" data-mode="auto" class="on">Auto</button>
-          <button type="button" data-mode="flex">Flex</button>
-          <button type="button" data-mode="flat">Flat</button>
-        </div>
-        <div class="btnrow" style="margin-top:12px;">
-          <button class="btn" id="fsBtn2" type="button">Full screen · lock portrait</button>
-        </div>
       </div>
     </div>
 
@@ -2751,7 +2772,7 @@
           var left = fmtLeft(sleepEndAt - Date.now());
           moon.setAttribute("aria-label", "Sleep timer — " + left + " left. Tap to see or cancel.");
           $("#sleepLeftText").textContent = "Sleep timer — music fades out in " + left + ".";
-          $("#sleepStatus").textContent = "Running — " + left + " left. Tap the moon up top to cancel.";
+          $("#sleepStatus").textContent = left + " left";
         }
         function stopSleepTick() {
           if (sleepTick) clearInterval(sleepTick);
