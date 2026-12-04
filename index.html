@@ -322,7 +322,7 @@
          top right of the deck (knobs, transport keys, song slider),
          and the record crate at the bottom right. */
       .sidecol {
-        flex: 0 1 340px; min-width: 0; min-height: 0; overflow-y: auto; scrollbar-width: none;
+        flex: 0 1 min(404px, 46%); min-width: 0; min-height: 0; overflow-y: auto; scrollbar-width: none;
         display: flex; flex-direction: column;
         align-items: stretch; justify-content: flex-start; gap: 10px; padding: 8px 10px 8px 2px;
       }
@@ -371,15 +371,20 @@
           inset 0 -1px 3px rgba(255, 238, 200, 0.08);
       }
       .crate-shuffle svg { width: 17px; height: 17px; filter: drop-shadow(0 1px 0 rgba(255, 238, 200, 0.14)) drop-shadow(0 -1px 1px rgba(15, 7, 0, 0.35)); }
-      .crate-records { display: flex; gap: 8px; justify-content: space-between; margin-top: 8px; min-height: 86px; }
+      /* The three picks stack vertically, each one a full-size
+         record: .mini-record below uses the exact same size rule as
+         .platter, so a crate record is the same size as the record
+         on the turntable. Three of those can't stand side by side,
+         so the crate column scrolls through them. */
+      .crate-records { display: flex; flex-direction: column; gap: 16px; margin-top: 10px; }
       .crate-note {
         margin: 10px 2px 2px; font-size: 11.5px; line-height: 1.4; color: var(--wood-muted);
         text-shadow: 0 1px 0 var(--wood-rim);
       }
       .crate-note[hidden] { display: none; }
-      .mini-wrap { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+      .mini-wrap { width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
       .mini-record {
-        position: relative; width: 58px; height: 58px; border-radius: 50%; flex: 0 0 auto;
+        position: relative; width: min(54vw, 84cqh, 380px); max-width: 100%; aspect-ratio: 1; border-radius: 50%; flex: 0 0 auto;
         background:
           radial-gradient(circle at 34% 30%, rgba(255,255,255,0.14), transparent 46%),
           repeating-radial-gradient(circle, #0b0b0b 0 2px, #1a1a1a 2px 4px);
@@ -393,7 +398,7 @@
         box-shadow: 0 0 0 1px rgba(0,0,0,0.4); pointer-events: none;
       }
       .mini-record .mini-hole {
-        position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; border-radius: 50%;
+        position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; border-radius: 50%;
         transform: translate(-50%, -50%);
         background: radial-gradient(circle at 35% 30%, #fff8e6, var(--brass) 60%, #6d5518);
         box-shadow: 0 0 0 1px rgba(0,0,0,0.45); pointer-events: none;
@@ -407,18 +412,19 @@
         font-size: 10px; font-weight: 600; line-height: 1.2; text-align: center; color: var(--wood-muted);
         white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
       }
-      .drag-ghost {
-        position: fixed; z-index: 90; width: 64px; height: 64px; border-radius: 50%;
-        pointer-events: none; transform: translate(-50%, -50%);
-        background:
-          radial-gradient(circle at 34% 30%, rgba(255,255,255,0.16), transparent 46%),
-          repeating-radial-gradient(circle, #0b0b0b 0 2px, #1d1d1d 2px 4px);
-        box-shadow: 0 14px 28px rgba(0,0,0,0.5), inset 0 0 0 1px #000;
-        opacity: 0.96;
+      /* While a crate record is being dragged, the record itself
+         lifts out of the crate and follows the finger (position:
+         fixed via .dragging) — no copy is left behind. A plain
+         placeholder (.mini-slot) holds its place in the stack so
+         the crate doesn't jump around while the record is away. */
+      .mini-record.dragging {
+        position: fixed; z-index: 90; margin: 0;
+        box-shadow: 0 18px 38px rgba(0,0,0,0.55), inset 0 0 0 1px #000, inset 0 0 12px rgba(0,0,0,0.75);
       }
-      .drag-ghost img {
-        position: absolute; left: 50%; top: 50%; width: 44%; height: 44%;
-        transform: translate(-50%, -50%); border-radius: 50%; object-fit: cover; display: block;
+      .mini-slot {
+        border-radius: 50%; flex: 0 0 auto;
+        background: rgba(30, 17, 2, 0.10);
+        box-shadow: inset 0 2px 9px rgba(20, 10, 1, 0.35), 0 1px 0 var(--wood-rim);
       }
       .platter-wrap.drop-hover .platter { outline: 2px solid var(--brass-bright); outline-offset: 10px; border-radius: 50%; }
       /* shallow circular recess the platter sits in, carved into the wood */
@@ -2131,8 +2137,12 @@
            (context.type === "playlist"); its tracks are fetched once
            per playlist and three are dealt at random. The shuffle
            button in the crate head deals a fresh three.
-           Dragging a little record onto the big vinyl plays it, and
-           a plain tap plays it too as a fallback.
+           Dragging a record onto the big vinyl plays it, and
+           a plain tap plays it too as a fallback. The drag moves
+           the record itself: past a small threshold the element
+           lifts out of the crate (position: fixed) and follows the
+           finger, with a plain placeholder holding its slot until
+           it is dropped or put back — no copy is ever made.
            Gesture lock (same as spin-to-scrub on the big vinyl):
            .mini-record has touch-action: none in CSS, the pointer is
            captured on pointerdown, and pointermove is preventDefaulted,
@@ -2304,12 +2314,25 @@
         }
         /* Drag with gesture lock: touch-action:none (CSS) + pointer
            capture + preventDefault on down/move keep the swipe inside
-           the player, exactly like the big vinyl's spin-to-scrub. */
+           the player, exactly like the big vinyl's spin-to-scrub.
+           The record element itself is what travels: once the press
+           moves past the tap threshold it is switched to fixed
+           positioning at its current size and centred on the finger,
+           and a same-size placeholder keeps its slot in the crate
+           until the drag ends and the record settles back in. */
         function attachCrateDrag(el, track) {
           var drag = null;
+          function settleBack() {
+            if (drag && drag.slot && drag.slot.parentNode) drag.slot.parentNode.removeChild(drag.slot);
+            el.classList.remove("dragging");
+            el.style.width = ""; el.style.height = "";
+            el.style.left = ""; el.style.top = "";
+            var wrap = document.querySelector(".platter-wrap");
+            if (wrap) wrap.classList.remove("drop-hover");
+          }
           el.addEventListener("contextmenu", function (e) { e.preventDefault(); });
           el.addEventListener("pointerdown", function (e) {
-            drag = { x: e.clientX, y: e.clientY, moved: 0, ghost: null, over: false, t: Date.now() };
+            drag = { x: e.clientX, y: e.clientY, moved: 0, over: false, active: false, slot: null, w: 0, h: 0 };
             if (el.setPointerCapture) { try { el.setPointerCapture(e.pointerId); } catch (err) {} }
             e.preventDefault();
           });
@@ -2318,21 +2341,25 @@
             e.preventDefault();
             var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
             drag.moved = Math.max(drag.moved, Math.sqrt(dx * dx + dy * dy));
-            if (drag.moved > 7 && !drag.ghost) {
-              var g = document.createElement("div");
-              g.className = "drag-ghost";
-              if (track.art) {
-                var gim = document.createElement("img");
-                gim.setAttribute("src", track.art);
-                gim.setAttribute("alt", "");
-                g.appendChild(gim);
-              }
-              document.body.appendChild(g);
-              drag.ghost = g;
+            if (drag.moved > 7 && !drag.active) {
+              var r = el.getBoundingClientRect();
+              drag.w = r.width; drag.h = r.height;
+              var slot = document.createElement("div");
+              slot.className = "mini-slot";
+              slot.style.width = r.width + "px";
+              slot.style.height = r.height + "px";
+              el.parentNode.insertBefore(slot, el);
+              drag.slot = slot;
+              el.style.width = r.width + "px";
+              el.style.height = r.height + "px";
+              el.style.left = r.left + "px";
+              el.style.top = r.top + "px";
+              el.classList.add("dragging");
+              drag.active = true;
             }
-            if (drag.ghost) {
-              drag.ghost.style.left = e.clientX + "px";
-              drag.ghost.style.top = e.clientY + "px";
+            if (drag.active) {
+              el.style.left = (e.clientX - drag.w / 2) + "px";
+              el.style.top = (e.clientY - drag.h / 2) + "px";
               var wrap = document.querySelector(".platter-wrap");
               var vr = $("#vinyl") ? $("#vinyl").getBoundingClientRect() : null;
               drag.over = !!(vr && e.clientX >= vr.left && e.clientX <= vr.right && e.clientY >= vr.top && e.clientY <= vr.bottom);
@@ -2343,11 +2370,8 @@
             if (!drag) return;
             var wasDrag = drag.moved > 7;
             var wasOver = drag.over;
-            var ghost = drag.ghost;
+            settleBack();
             drag = null;
-            if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost);
-            var wrap = document.querySelector(".platter-wrap");
-            if (wrap) wrap.classList.remove("drop-hover");
             if (e) e.preventDefault();
             if (wasDrag) {
               if (wasOver) playCrateTrack(track);
@@ -2358,10 +2382,9 @@
           }
           el.addEventListener("pointerup", endDrag);
           el.addEventListener("pointercancel", function (e) {
-            if (drag && drag.ghost && drag.ghost.parentNode) drag.ghost.parentNode.removeChild(drag.ghost);
+            if (!drag) return;
+            settleBack();
             drag = null;
-            var wrap = document.querySelector(".platter-wrap");
-            if (wrap) wrap.classList.remove("drop-hover");
             if (e) e.preventDefault();
           });
           el.addEventListener("keydown", function (e) {
