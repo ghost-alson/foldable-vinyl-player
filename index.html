@@ -371,60 +371,65 @@
           inset 0 -1px 3px rgba(255, 238, 200, 0.08);
       }
       .crate-shuffle svg { width: 17px; height: 17px; filter: drop-shadow(0 1px 0 rgba(255, 238, 200, 0.14)) drop-shadow(0 -1px 1px rgba(15, 7, 0, 0.35)); }
-      /* The three picks stack vertically, each one a full-size
-         record: .mini-record below uses the exact same size rule as
-         .platter, so a crate record is the same size as the record
-         on the turntable. Three of those can't stand side by side,
-         so the crate column scrolls through them. */
-      .crate-records { display: flex; flex-direction: column; gap: 16px; margin-top: 10px; }
+      /* The three picks stand in one horizontal row of square album
+         art, each card overlapping the one before it slightly, like
+         records fanned in a crate. Each card carries its song title
+         across the top of the artwork so the picks can be told apart
+         at a glance. */
+      .crate-records { display: flex; flex-direction: row; margin-top: 10px; }
       .crate-note {
         margin: 10px 2px 2px; font-size: 11.5px; line-height: 1.4; color: var(--wood-muted);
         text-shadow: 0 1px 0 var(--wood-rim);
       }
       .crate-note[hidden] { display: none; }
-      .mini-wrap { width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-      .mini-record {
-        position: relative; width: min(54vw, 84cqh, 380px); max-width: 100%; aspect-ratio: 1; border-radius: 50%; flex: 0 0 auto;
+      .mini-card {
+        position: relative; flex: 0 0 38%; min-width: 0; aspect-ratio: 1;
+        border-radius: 8px; overflow: hidden;
+        background: var(--wood-dark);
+        box-shadow: 0 5px 12px rgba(0,0,0,0.38), inset 0 0 0 1px rgba(0,0,0,0.3);
+        touch-action: none; cursor: grab;
+      }
+      .mini-card:not(:first-child) { margin-left: -7%; }
+      .mini-card:active { cursor: grabbing; }
+      .mini-card.drag-src { opacity: 0.45; }
+      .mini-card img {
+        position: absolute; inset: 0; width: 100%; height: 100%;
+        object-fit: cover; display: block; pointer-events: none;
+      }
+      /* Song title across the top of the artwork, on a soft dark
+         scrim so it stays readable over any cover. */
+      .mini-card .mini-title {
+        position: absolute; left: 0; right: 0; top: 0; z-index: 1;
+        padding: 5px 6px 14px;
+        font-size: 10px; font-weight: 700; line-height: 1.25; color: #fff;
+        background: linear-gradient(180deg, rgba(10, 6, 1, 0.66), rgba(10, 6, 1, 0));
+        text-shadow: 0 1px 2px rgba(0,0,0,0.55);
+        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+        pointer-events: none;
+      }
+      /* While a card is dragged, the square artwork stays put in the
+         crate (dimmed, via .drag-src above) and a vinyl disc appears
+         on the finger and follows the drag — the record being
+         carried to the turntable. It is a throwaway element, created
+         on drag start and removed on drop. */
+      .drag-vinyl {
+        position: fixed; z-index: 95; width: 96px; height: 96px; border-radius: 50%;
+        transform: translate(-50%, -50%); pointer-events: none;
         background:
           radial-gradient(circle at 34% 30%, rgba(255,255,255,0.14), transparent 46%),
           repeating-radial-gradient(circle, #0b0b0b 0 2px, #1a1a1a 2px 4px);
-        box-shadow: 0 6px 14px rgba(0,0,0,0.4), inset 0 0 0 1px #000, inset 0 0 12px rgba(0,0,0,0.75);
-        touch-action: none; cursor: grab;
+        box-shadow: 0 16px 34px rgba(0,0,0,0.55), inset 0 0 0 1px #000, inset 0 0 12px rgba(0,0,0,0.75);
       }
-      .mini-record:active { cursor: grabbing; }
-      .mini-record img {
+      .drag-vinyl img {
         position: absolute; left: 50%; top: 50%; width: 44%; height: 44%;
         transform: translate(-50%, -50%); border-radius: 50%; object-fit: cover; display: block;
-        box-shadow: 0 0 0 1px rgba(0,0,0,0.4); pointer-events: none;
+        box-shadow: 0 0 0 1px rgba(0,0,0,0.4);
       }
-      .mini-record .mini-hole {
+      .drag-vinyl .mini-hole {
         position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; border-radius: 50%;
         transform: translate(-50%, -50%);
         background: radial-gradient(circle at 35% 30%, #fff8e6, var(--brass) 60%, #6d5518);
-        box-shadow: 0 0 0 1px rgba(0,0,0,0.45); pointer-events: none;
-      }
-      .mini-title {
-        font-size: 10.5px; font-weight: 700; line-height: 1.2; text-align: center; color: var(--wood-ink);
-        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 100%;
-        text-shadow: 0 1px 0 var(--wood-rim);
-      }
-      .mini-artist {
-        font-size: 10px; font-weight: 600; line-height: 1.2; text-align: center; color: var(--wood-muted);
-        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
-      }
-      /* While a crate record is being dragged, the record itself
-         lifts out of the crate and follows the finger (position:
-         fixed via .dragging) — no copy is left behind. A plain
-         placeholder (.mini-slot) holds its place in the stack so
-         the crate doesn't jump around while the record is away. */
-      .mini-record.dragging {
-        position: fixed; z-index: 90; margin: 0;
-        box-shadow: 0 18px 38px rgba(0,0,0,0.55), inset 0 0 0 1px #000, inset 0 0 12px rgba(0,0,0,0.75);
-      }
-      .mini-slot {
-        border-radius: 50%; flex: 0 0 auto;
-        background: rgba(30, 17, 2, 0.10);
-        box-shadow: inset 0 2px 9px rgba(20, 10, 1, 0.35), 0 1px 0 var(--wood-rim);
+        box-shadow: 0 0 0 1px rgba(0,0,0,0.45);
       }
       .platter-wrap.drop-hover .platter { outline: 2px solid var(--brass-bright); outline-offset: 10px; border-radius: 50%; }
       /* shallow circular recess the platter sits in, carved into the wood */
@@ -1264,6 +1269,9 @@
             state.lyricsTries = 0;
             fetchLyrics(item);
             fetchQueue();
+            /* Same re-deal as the poll's track change: a new song
+               means a fresh random three in the crate. */
+            dealCrate();
           }
         }
         /* Spotify's documented unlock for the in-page player: the
@@ -1356,6 +1364,10 @@
               state.lyricsTries = 0;
               fetchLyrics(item);
               fetchQueue();
+              /* A new song is on the turntable — however it got
+                 there (natural progression, a skip, a crate drop):
+                 deal the crate a fresh random three. */
+              dealCrate();
             } else if (state.pollCount % 5 === 0) fetchQueue();
             else if ((state.lyricsState === "loading" || state.lyricsState === "failed") && state.lyricsTries < 3 && Date.now() - state.lyricsTs > 12000) fetchLyrics(item);
           }).catch(function () { /* keep last known state; next poll retries */ });
@@ -1715,7 +1727,7 @@
            handlers below: a tap that barely moves still toggles play,
            while a real drag scrubs instead. */
         $("#vinyl").addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); togglePlay(); } });
-        $("#nextBtn").addEventListener("click", function () { skip("/me/player/next"); });
+        $("#nextBtn").addEventListener("click", function () { skip("/me/player/next"); dealCrate(); });
         $("#prevBtn").addEventListener("click", function () { skip("/me/player/previous"); });
         $("#shuffleBtn").addEventListener("click", function () {
           if (needConnection()) return;
@@ -2135,23 +2147,32 @@
            The deck's bottom-right crate. The current playlist is the
            playback context Spotify reports on every poll
            (context.type === "playlist"); its tracks are fetched once
-           per playlist and three are dealt at random. The shuffle
-           button in the crate head deals a fresh three.
-           Dragging a record onto the big vinyl plays it, and
-           a plain tap plays it too as a fallback. The drag moves
-           the record itself: past a small threshold the element
-           lifts out of the crate (position: fixed) and follows the
-           finger, with a plain placeholder holding its slot until
-           it is dropped or put back — no copy is ever made.
-           Gesture lock (same as spin-to-scrub on the big vinyl):
-           .mini-record has touch-action: none in CSS, the pointer is
-           captured on pointerdown, and pointermove is preventDefaulted,
-           so the drag stays inside the player and the browser never
-           reads it as a back / navigation swipe. */
+           per playlist and three are dealt at random. The three picks
+           show as square album art in one slightly overlapping row,
+           each with its song title across the top of the artwork.
+           The dice button in the crate head deals a fresh three, and
+           a fresh three is also dealt whenever a new song starts:
+           when the next track plays, when a crate pick is dropped on
+           the player, and when the next-track key is pressed.
+           Dragging a card keeps the square artwork in the crate and
+           puts a vinyl on the finger instead; dropping that vinyl on
+           the big record plays the song, and a plain tap plays it
+           too as a fallback. Gesture lock (same as spin-to-scrub on
+           the big vinyl): .mini-card has touch-action: none in CSS,
+           the pointer is captured on pointerdown, and pointermove is
+           preventDefaulted, so the drag stays inside the player and
+           the browser never reads it as a back / navigation swipe. */
         function parsePlaylistId(uri) {
           if (!uri) return null;
           var parts = String(uri).split(":");
           return parts.length >= 3 && parts[1] === "playlist" ? parts[2] : null;
+        }
+        /* The crate cards show the artwork at a decent size, so deal
+           from a mid-size image (Spotify lists them largest first)
+           rather than the 64px thumbnail. */
+        function crateArt(images) {
+          if (!images || !images.length) return "";
+          return images[Math.min(1, images.length - 1)].url || "";
         }
         function maybeFetchCratePool() {
           if (!state.access) return;
@@ -2204,7 +2225,7 @@
                   uri: t.uri,
                   title: t.name || "",
                   artist: t.artists ? t.artists.map(function (a) { return a.name; }).join(", ") : "",
-                  art: t.album && t.album.images && t.album.images.length ? t.album.images[t.album.images.length - 1].url : ""
+                  art: crateArt(t.album && t.album.images)
                 });
               });
               state.cratePool = pool;
@@ -2219,8 +2240,8 @@
            extra permission. The song already on the turntable is
            never dealt. */
         function crateSourcePool() {
-          if (state.cratePool.length) return state.cratePool;
-          return state.queuePool.filter(function (t) { return t.id !== state.trackId; });
+          var src = state.cratePool.length ? state.cratePool : state.queuePool;
+          return src.filter(function (t) { return t.id !== state.trackId; });
         }
         function dealCrate() {
           var src = crateSourcePool();
@@ -2258,33 +2279,23 @@
           }
           note.hidden = true;
           state.cratePicks.forEach(function (track) {
-            var wrap = document.createElement("div");
-            wrap.className = "mini-wrap";
-            var rec = document.createElement("div");
-            rec.className = "mini-record";
-            rec.setAttribute("role", "button");
-            rec.setAttribute("tabindex", "0");
-            rec.setAttribute("aria-label", "Play " + track.title + (track.artist ? " by " + track.artist : "") + " — drag onto the vinyl or tap");
+            var card = document.createElement("div");
+            card.className = "mini-card";
+            card.setAttribute("role", "button");
+            card.setAttribute("tabindex", "0");
+            card.setAttribute("aria-label", "Play " + track.title + (track.artist ? " by " + track.artist : "") + " — drag onto the vinyl or tap");
             if (track.art) {
               var im = document.createElement("img");
               im.setAttribute("src", track.art);
               im.setAttribute("alt", "");
-              rec.appendChild(im);
+              card.appendChild(im);
             }
-            var hole = document.createElement("span");
-            hole.className = "mini-hole";
-            rec.appendChild(hole);
             var title = document.createElement("span");
             title.className = "mini-title";
             title.textContent = track.title;
-            var artist = document.createElement("span");
-            artist.className = "mini-artist";
-            artist.textContent = track.artist;
-            wrap.appendChild(rec);
-            wrap.appendChild(title);
-            if (track.artist) wrap.appendChild(artist);
-            box.appendChild(wrap);
-            attachCrateDrag(rec, track);
+            card.appendChild(title);
+            box.appendChild(card);
+            attachCrateDrag(card, track);
           });
         }
         function playCrateTrack(track) {
@@ -2296,6 +2307,10 @@
           var path = "/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : "");
           api(path, { method: "PUT", body: body }).then(function (r) {
             if (r && r.status === 403) { toast("Spotify Premium is required for playback control."); return; }
+            /* A new song is starting from the crate: deal a fresh
+               three straight away (the track-change deal in the poll
+               covers the same moment a beat later). */
+            dealCrate();
             if (r && r.status === 404) {
               startOnSdkPlayer(function (ok) {
                 if (ok) {
@@ -2314,25 +2329,42 @@
         }
         /* Drag with gesture lock: touch-action:none (CSS) + pointer
            capture + preventDefault on down/move keep the swipe inside
-           the player, exactly like the big vinyl's spin-to-scrub.
-           The record element itself is what travels: once the press
-           moves past the tap threshold it is switched to fixed
-           positioning at its current size and centred on the finger,
-           and a same-size placeholder keeps its slot in the crate
-           until the drag ends and the record settles back in. */
+           the player, exactly like the big vinyl's spin-to-scrub, so
+           the browser never reads it as a back / navigation swipe.
+           The square artwork itself never leaves the crate: once the
+           press moves past the tap threshold, a vinyl disc
+           (.drag-vinyl) appears centred on the finger and follows
+           the drag while the card just dims to show which pick is
+           being carried. Dropping the vinyl on the big record plays
+           the song; letting go anywhere else puts the vinyl away. */
         function attachCrateDrag(el, track) {
           var drag = null;
-          function settleBack() {
-            if (drag && drag.slot && drag.slot.parentNode) drag.slot.parentNode.removeChild(drag.slot);
-            el.classList.remove("dragging");
-            el.style.width = ""; el.style.height = "";
-            el.style.left = ""; el.style.top = "";
+          function makeDragVinyl(x, y) {
+            var v = document.createElement("div");
+            v.className = "drag-vinyl";
+            if (track.art) {
+              var im = document.createElement("img");
+              im.setAttribute("src", track.art);
+              im.setAttribute("alt", "");
+              v.appendChild(im);
+            }
+            var hole = document.createElement("span");
+            hole.className = "mini-hole";
+            v.appendChild(hole);
+            v.style.left = x + "px";
+            v.style.top = y + "px";
+            document.body.appendChild(v);
+            return v;
+          }
+          function clearDrag() {
+            if (drag && drag.vinyl && drag.vinyl.parentNode) drag.vinyl.parentNode.removeChild(drag.vinyl);
+            el.classList.remove("drag-src");
             var wrap = document.querySelector(".platter-wrap");
             if (wrap) wrap.classList.remove("drop-hover");
           }
           el.addEventListener("contextmenu", function (e) { e.preventDefault(); });
           el.addEventListener("pointerdown", function (e) {
-            drag = { x: e.clientX, y: e.clientY, moved: 0, over: false, active: false, slot: null, w: 0, h: 0 };
+            drag = { x: e.clientX, y: e.clientY, moved: 0, over: false, vinyl: null };
             if (el.setPointerCapture) { try { el.setPointerCapture(e.pointerId); } catch (err) {} }
             e.preventDefault();
           });
@@ -2341,25 +2373,13 @@
             e.preventDefault();
             var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
             drag.moved = Math.max(drag.moved, Math.sqrt(dx * dx + dy * dy));
-            if (drag.moved > 7 && !drag.active) {
-              var r = el.getBoundingClientRect();
-              drag.w = r.width; drag.h = r.height;
-              var slot = document.createElement("div");
-              slot.className = "mini-slot";
-              slot.style.width = r.width + "px";
-              slot.style.height = r.height + "px";
-              el.parentNode.insertBefore(slot, el);
-              drag.slot = slot;
-              el.style.width = r.width + "px";
-              el.style.height = r.height + "px";
-              el.style.left = r.left + "px";
-              el.style.top = r.top + "px";
-              el.classList.add("dragging");
-              drag.active = true;
+            if (drag.moved > 7 && !drag.vinyl) {
+              drag.vinyl = makeDragVinyl(e.clientX, e.clientY);
+              el.classList.add("drag-src");
             }
-            if (drag.active) {
-              el.style.left = (e.clientX - drag.w / 2) + "px";
-              el.style.top = (e.clientY - drag.h / 2) + "px";
+            if (drag.vinyl) {
+              drag.vinyl.style.left = e.clientX + "px";
+              drag.vinyl.style.top = e.clientY + "px";
               var wrap = document.querySelector(".platter-wrap");
               var vr = $("#vinyl") ? $("#vinyl").getBoundingClientRect() : null;
               drag.over = !!(vr && e.clientX >= vr.left && e.clientX <= vr.right && e.clientY >= vr.top && e.clientY <= vr.bottom);
@@ -2370,7 +2390,7 @@
             if (!drag) return;
             var wasDrag = drag.moved > 7;
             var wasOver = drag.over;
-            settleBack();
+            clearDrag();
             drag = null;
             if (e) e.preventDefault();
             if (wasDrag) {
@@ -2383,7 +2403,7 @@
           el.addEventListener("pointerup", endDrag);
           el.addEventListener("pointercancel", function (e) {
             if (!drag) return;
-            settleBack();
+            clearDrag();
             drag = null;
             if (e) e.preventDefault();
           });
@@ -2435,7 +2455,7 @@
                   uri: t.uri,
                   title: t.name || "",
                   artist: t.artists ? t.artists.map(function (a) { return a.name; }).join(", ") : "",
-                  art: t.album && t.album.images && t.album.images.length ? t.album.images[t.album.images.length - 1].url : ""
+                  art: crateArt(t.album && t.album.images)
                 });
               });
               state.queuePool = qp;
