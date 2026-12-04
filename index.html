@@ -2057,21 +2057,38 @@
             readDevicePosture();
             /* Entering fullscreen + portrait lock on a half-folded Fold can
                make the browser re-report the posture as continuous (flat),
-               which flipped the split to 42/58 mid-session. While fullscreen
-               is up, hold the split the user entered with (fsHold). */
-            if (!document.fullscreenElement) applyPosture();
+               which flipped the split to 42/58 mid-session. While a
+               fullscreen hold is up, never re-apply from a posture report:
+               fsHold (captured at the fullscreen click) decides the split. */
+            if (!document.fullscreenElement && !state.fsHold) applyPosture();
           });
         }
+        var fsExitTimer = null;
         document.addEventListener("fullscreenchange", function () {
           if (document.fullscreenElement) {
+            if (fsExitTimer) { clearTimeout(fsExitTimer); fsExitTimer = null; }
             if (!state.fsHold) {
               state.fsHold = state.postureMode === "auto" ? state.posture : state.postureMode;
             }
+            applyPosture();
           } else {
-            state.fsHold = null;
-            readDevicePosture();
+            /* The portrait lock that follows entering fullscreen can
+               bounce fullscreen off and back on within a fraction of a
+               second, and the posture sensor re-reports flat during that
+               bounce. Dropping the hold on the bounce made the re-entry
+               re-capture it as flat, so the split came back 42/58 for the
+               whole fullscreen session. Only treat an exit as real once
+               fullscreen has stayed off briefly. */
+            if (fsExitTimer) clearTimeout(fsExitTimer);
+            fsExitTimer = setTimeout(function () {
+              fsExitTimer = null;
+              if (!document.fullscreenElement) {
+                state.fsHold = null;
+                readDevicePosture();
+                applyPosture();
+              }
+            }, 1200);
           }
-          applyPosture();
         });
         $("#postureSeg").addEventListener("click", function (e) {
           var b = e.target.closest("button[data-mode]");
@@ -2085,6 +2102,16 @@
         /* ============ fullscreen + portrait lock ============ */
         function goFullscreen() {
           var el = document.documentElement;
+          /* Snapshot the split that is on screen at the moment of the
+             click, before the fullscreen transition starts. During the
+             transition — and the portrait lock right after — the browser
+             can re-report the Fold's posture as flat, so any capture
+             taken from the sensor after this point can hold the wrong
+             (42/58) split. The attribute on <body> is what the user is
+             actually looking at, so that is what fullscreen must keep. */
+          if (!state.fsHold) {
+            state.fsHold = document.body.getAttribute("data-posture") || "flex";
+          }
           var req = el.requestFullscreen ? el.requestFullscreen() : null;
           if (req && req.then) {
             req.then(function () {
@@ -2092,8 +2119,14 @@
               if (screen.orientation && screen.orientation.lock) {
                 screen.orientation.lock("portrait").catch(function () {});
               }
-            }).catch(function () { toast("Fullscreen isn't available here — the layout is still portrait-sized."); });
+            }).catch(function () {
+              state.fsHold = null;
+              applyPosture();
+              toast("Fullscreen isn't available here — the layout is still portrait-sized.");
+            });
           } else {
+            state.fsHold = null;
+            applyPosture();
             toast("Fullscreen isn't available in this browser.");
           }
         }
