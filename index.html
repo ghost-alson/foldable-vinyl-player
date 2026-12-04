@@ -411,7 +411,9 @@
          crate (dimmed, via .drag-src above) and a vinyl disc appears
          on the finger and follows the drag — the record being
          carried to the turntable. It is a throwaway element, created
-         on drag start and removed on drop. */
+         on drag start and removed on drop, sized in JS to match the
+         big vinyl on the platter exactly; the 96px here is only a
+         fallback if that measurement is unavailable. */
       .drag-vinyl {
         position: fixed; z-index: 95; width: 96px; height: 96px; border-radius: 50%;
         transform: translate(-50%, -50%); pointer-events: none;
@@ -2342,6 +2344,14 @@
           function makeDragVinyl(x, y) {
             var v = document.createElement("div");
             v.className = "drag-vinyl";
+            /* The carried vinyl is the same size as the record on the
+               turntable: measure the big vinyl itself and copy its
+               size, so the disc on the finger always matches the
+               platter exactly, whatever the layout resolves to. */
+            var vr = $("#vinyl") ? $("#vinyl").getBoundingClientRect() : null;
+            var size = vr && vr.width > 0 ? vr.width : 96;
+            v.style.width = size + "px";
+            v.style.height = size + "px";
             if (track.art) {
               var im = document.createElement("img");
               im.setAttribute("src", track.art);
