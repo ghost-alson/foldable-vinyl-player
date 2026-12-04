@@ -346,9 +346,11 @@
         width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 0 2px;
       }
       .controls-top .seekrow { width: 100%; }
+      /* Knobs pulled closer together so the tempo LED readout fits
+         on the same row, beside the seek knob. */
       .knobs-row {
-        display: flex; flex-direction: row; align-items: flex-start; justify-content: space-evenly;
-        gap: 24px; width: 100%; padding: 2px 6px 0;
+        display: flex; flex-direction: row; align-items: flex-start; justify-content: center;
+        gap: 14px; width: 100%; padding: 2px 6px 0;
       }
       /* ---------- record crate: 3 random picks from the current playlist ---------- */
       .crate {
@@ -534,13 +536,15 @@
         box-shadow: inset 0 1px 3px rgba(20, 10, 1, 0.65), 0 1px 0 var(--wood-rim);
       }
       .deck.playing .power-dot i { background: var(--danger); box-shadow: 0 0 8px var(--danger), inset 0 1px 2px rgba(0,0,0,0.4); }
-      /* Tempo readout: a tiny 8-segment LED inset into the wood at
-         the platter's bottom-right corner, clear of every control.
-         The digits sit over a ghost "888" so the unlit segments
-         show faintly, like a real LED module; the whole thing stays
-         dim red — a glow you notice, not a light that shouts. */
+      /* Tempo readout: a tiny 8-segment LED inset into the wood,
+         sitting in normal flow in the knobs row, beside the volume
+         and seek knobs — not under the vinyl at all, so it can
+         never overlap the record in any layout. The digits sit
+         over a ghost "888" so the unlit segments show faintly,
+         like a real LED module; the whole thing stays dim red — a
+         glow you notice, not a light that shouts. */
       .bpm-display {
-        position: absolute; right: 2%; bottom: 4%; z-index: 2;
+        flex: 0 0 auto; align-self: center;
         display: flex; align-items: baseline; gap: 6px;
         padding: 5px 8px 6px; border-radius: 5px;
         background: linear-gradient(180deg, #241008, #170806);
@@ -713,9 +717,12 @@
          than squeezing the two columns together. */
       @media (max-width: 600px) {
         .deck-row { flex-direction: column; gap: 16px; }
-        .platter { width: min(58vw, 34cqh, 300px); }
+        .platter { width: min(58vw, 28cqh, 300px); }
+        /* The tempo readout lives in the knobs row (in the side
+           column below the platter here), so nothing about the
+           stacked layout can put it back over the record. */
         .sidecol { flex: 0 0 auto; width: 100%; flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; gap: 10px; padding: 10px 12px 8px; }
-        .knobs-row { gap: 28px; justify-content: space-evenly; padding-top: 2px; }
+        .knobs-row { gap: 12px; justify-content: center; padding-top: 2px; }
         .controls-top { gap: 8px; }
         .knob { width: 58px; height: 58px; }
       }
@@ -1037,11 +1044,6 @@
               </svg>
             </div>
             <div class="power-dot"><i></i>POWER</div>
-            <div class="bpm-display" id="bpmDisplay" role="img" aria-label="Tempo in beats per minute">
-              <span class="bpm-label">Tempo</span>
-              <span class="bpm-digits"><span class="bpm-ghost" aria-hidden="true">888</span><span class="bpm-num" id="bpmValue">---</span></span>
-              <span class="bpm-unit">BPM</span>
-            </div>
           </div>
 
           <div class="sidecol">
@@ -1060,6 +1062,11 @@
                 <div class="knob-dial"><span class="knob-pointer"></span></div>
               </div>
               <span class="vol-label">SEEK · <span id="seekPct">0%</span></span>
+            </div>
+            <div class="bpm-display" id="bpmDisplay" role="img" aria-label="Tempo in beats per minute">
+              <span class="bpm-label">Tempo</span>
+              <span class="bpm-digits"><span class="bpm-ghost" aria-hidden="true">888</span><span class="bpm-num" id="bpmValue">---</span></span>
+              <span class="bpm-unit">BPM</span>
             </div>
           </div>
           <div class="transport">
@@ -2829,7 +2836,7 @@
            Spotify's audio-features for the current track carries
            its tempo. Fetched once per track change (poll and SDK
            paths both call fetchTempo) and shown on the little red
-           LED inset in the wood at the platter's corner. If Spotify
+           LED inset in the wood centred underneath the platter. If Spotify
            won't hand the tempo over for this app or track, the LED
            just rests on "---" — no guess is ever shown. */
         function parseSpotifyId(uri) {
