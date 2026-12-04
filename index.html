@@ -454,13 +454,21 @@
         background: radial-gradient(circle at 35% 30%, #fff8e6, var(--brass) 60%, #6d5518);
         box-shadow: 0 0 0 2px rgba(0,0,0,0.4);
       }
+      /* The tonearm's angle is driven from playback progress by
+         renderTonearm(): parked at -50deg with the needle lifted off
+         the record's edge, dropped at -45.5deg on the outer groove
+         when a song starts, then travelling inward to -14deg at the
+         inner groove as the song plays — outside in, like a real
+         turntable. (The old two-state swing landed it at -3deg,
+         on the label at the record's centre, the moment play was
+         pressed.) A short linear transition smooths the 250ms
+         progress updates into one continuous travel. */
       .tonearm {
         position: absolute; inset: 0; pointer-events: none;
         transform-origin: 85% 12%;
-        transform: rotate(-27deg);
-        transition: transform 1.4s cubic-bezier(.6,.05,.3,1);
+        transform: rotate(-50deg);
+        transition: transform .35s linear;
       }
-      .deck.playing .tonearm { transform: rotate(-3deg); }
       .tonearm .base { fill: var(--wood-dark); stroke: rgba(30, 16, 2, 0.55); }
       .tonearm .tube { stroke: #8d8574; stroke-width: 5; stroke-linecap: round; }
       .tonearm .shell { fill: var(--brass); }
@@ -955,9 +963,10 @@
           seeking: false, postureMode: "auto", posture: "flex",
           pollTimer: null, pollCount: 0,
           nextUp: null, showTr: false,
-          sdkPlayer: null, sdkDeviceId: null, sdkReady: false, sdkFailed: false,
+          sdkPlayer: null, sdkDeviceId: null, sdkReady: false, sdkFailed: false, sdkErrCount: 0,
           contextUri: null, contextType: null,
-          cratePool: [], cratePicks: [], crateForContext: null, crateLoading: false
+          cratePool: [], cratePicks: [], crateForContext: null, crateLoading: false,
+          queuePool: [], crateFetchAt: 0, crateBlocked: false
         };
 
         /* ============ toast ============ */
@@ -996,7 +1005,7 @@
             var p = new URLSearchParams({
               response_type: "code",
               client_id: state.clientId,
-              scope: "streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state user-read-currently-playing",
+              scope: "streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private playlist-read-collaborative",
               redirect_uri: REDIRECT_URI,
               code_challenge_method: "S256",
               code_challenge: challenge
@@ -1147,8 +1156,34 @@
               state.sdkFailed = true; state.sdkReady = false;
             });
             player.addListener("playback_error", function () {
-              /* A single track failing to decode shouldn't kill the
-                 in-page player; the Web API poll keeps the UI honest. */
+              /* One track failing to decode shouldn't kill the in-page
+                 player. But when tracks fail one after another, Spotify
+                 answers each failure by skipping to the next song, so
+                 playback cycles through the playlist until something
+                 happens to load — that runaway skip is the bug. Three
+                 failures in a row means this device can't play what's
+                 being asked of it (a blocked audio element, songs only
+                 the phone app holds as downloads, region locks): give
+                 up on the in-page player for this session and hand
+                 playback to the phone's Spotify app, which can play
+                 them, instead of cycling forever. */
+              state.sdkErrCount += 1;
+              if (state.sdkErrCount < 3 || state.sdkFailed) return;
+              state.sdkFailed = true; state.sdkReady = false;
+              if (state.sdkPlayer === player) state.sdkPlayer = null;
+              try { player.disconnect(); } catch (e) {}
+              toast("The in-page player couldn't play those songs — switching to your phone's Spotify app. If nothing starts, open Spotify there and tap play.", 8000);
+              getDevices().then(function (devices) {
+                var others = devices.filter(function (d) { return d.id !== state.sdkDeviceId; });
+                if (!others.length) return;
+                var pick = null, i;
+                for (i = 0; i < others.length; i++) if (others[i].is_active) { pick = others[i]; break; }
+                if (!pick) for (i = 0; i < others.length; i++) if (others[i].type === "Smartphone") { pick = others[i]; break; }
+                if (!pick) pick = others[0];
+                api("/me/player", { method: "PUT", body: { device_ids: [pick.id], play: true } })
+                  .then(function () { state.deviceId = pick.id; state.deviceName = pick.name; setTimeout(poll, 700); })
+                  .catch(function () {});
+              });
             });
             var conn = null;
             try { conn = player.connect(); } catch (e) { state.sdkFailed = true; }
@@ -1182,6 +1217,10 @@
           state.baseProgress = s.position || 0;
           state.baseTs = s.timestamp || Date.now();
           state.playing = !s.paused;
+          /* A track actually playing proves the in-page player can
+             play: clear the run of playback errors the circuit
+             breaker in the playback_error listener counts. */
+          if (!s.paused) state.sdkErrCount = 0;
           renderTrack();
           if (state.sdkPlayer && !volDragging) {
             state.sdkPlayer.getVolume().then(function (v) {
@@ -1196,6 +1235,23 @@
             fetchLyrics(item);
             fetchQueue();
           }
+        }
+        /* Spotify's documented unlock for the in-page player: the
+           SDK's audio element only gets the browser's permission to
+           actually make sound when activateElement() is called from
+           inside a real user gesture. Without it, Chrome can leave
+           the element blocked, tracks then fail to start on the SDK
+           device, and Spotify skips forward song after song looking
+           for one that plays. Called from every transport gesture
+           (play / pause / next / prev / crate pick) so the unlock is
+           always fresh for the tap that starts playback. */
+        function pokeSdkAudio() {
+          var p = state.sdkPlayer;
+          if (!p || typeof p.activateElement !== "function") return;
+          try {
+            var r = p.activateElement();
+            if (r && typeof r.catch === "function") r.catch(function () {});
+          } catch (e) {}
         }
         /* Hand playback to the in-page player and start it. Reports
            back false when the SDK player isn't ready or Spotify
@@ -1284,6 +1340,7 @@
           state.lines = []; state.lineIdx = -2; state.lyricsFor = null;
           state.lyricsState = "none"; state.lyricsTries = 0;
           state.nextUp = null; state.showTr = false;
+          state.queuePool = [];
           renderTrack();
           setLyricNote("Lyrics will appear here, one line at a time.");
         }
@@ -1495,6 +1552,7 @@
             }
           }
           $("#deviceName").textContent = state.deviceName ? "on " + state.deviceName : "";
+          renderTonearm();
           applyArtColor(state.art);
           renderUpNext();
           updatePoster();
@@ -1510,6 +1568,25 @@
           $("#playIcon").style.display = state.playing ? "none" : "block";
           $("#pauseIcon").style.display = state.playing ? "block" : "none";
         }
+        /* Tonearm, outside in: with no song loaded the arm rests at
+           -50deg, needle clear of the record. With a song loaded the
+           needle sits in the groove at the song's position — -45.5deg
+           puts the cartridge on the outer edge (start of the song),
+           -14deg at the inner groove just outside the label (end of
+           the song) — so it tracks inward as the song plays, follows
+           a scrub while one is in progress, stays put when paused,
+           and swings back out to the edge when the next song starts. */
+        function renderTonearm() {
+          var arm = document.querySelector(".tonearm");
+          if (!arm) return;
+          var deg = -50;
+          if (state.trackId && state.duration) {
+            var p = seekScrubbing ? (seekScrubPct / 100) * state.duration : nowProgress();
+            var f = Math.max(0, Math.min(1, p / state.duration));
+            deg = -45.5 + f * 31.5;
+          }
+          arm.style.transform = "rotate(" + deg.toFixed(2) + "deg)";
+        }
         function setConnectedUI(on) {
           document.body.classList.toggle("disconnected", !on);
           $("#connBox").classList.toggle("on", on);
@@ -1519,6 +1596,7 @@
         /* tick: progress, seek bar, ring, lyrics */
         setInterval(function () {
           renderLyrics();
+          renderTonearm();
           if (!state.duration) { var tr0 = $("#tRemain"); if (tr0) tr0.textContent = ""; return; }
           var p = nowProgress();
           if (!state.seeking) {
@@ -1550,6 +1628,7 @@
         }
         function play() {
           if (needConnection()) return;
+          pokeSdkAudio();
           api("/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : ""), { method: "PUT" })
             .then(function (r) {
               if (r.status === 403) { toast("Spotify Premium is required for playback control."); return; }
@@ -1585,6 +1664,7 @@
         }
         function pause() {
           if (needConnection()) return;
+          pokeSdkAudio();
           api("/me/player/pause", { method: "PUT" }).then(function () {
             state.baseProgress = nowProgress();
             state.playing = false;
@@ -1595,6 +1675,7 @@
         function togglePlay() { state.playing ? pause() : play(); }
         function skip(path) {
           if (needConnection()) return;
+          pokeSdkAudio();
           api(path, { method: "POST" }).then(function () { setTimeout(poll, 600); })
             .catch(function () { toast("Could not reach Spotify."); });
         }
@@ -2045,18 +2126,37 @@
               state.crateForContext = state.contextUri;
               state.cratePool = [];
               state.cratePicks = [];
+              state.crateBlocked = false;
               renderCrate();
             }
             return;
           }
-          if (state.crateForContext === state.contextUri && (state.cratePool.length || state.crateLoading)) return;
+          if (state.crateForContext === state.contextUri) {
+            if (state.cratePool.length || state.crateLoading) return;
+            /* A failed read (a private playlist before the playlist
+               scopes were granted answers 403) must not be retried on
+               every 4s poll — back off for a minute; the queue
+               fallback in dealCrate keeps the crate dealt meanwhile. */
+            if (Date.now() - state.crateFetchAt < 60000) return;
+          }
           var pid = parsePlaylistId(state.contextUri);
           if (!pid) return;
           state.crateForContext = state.contextUri;
+          state.crateFetchAt = Date.now();
           state.crateLoading = true;
+          state.crateBlocked = false;
           renderCrate();
           api("/playlists/" + encodeURIComponent(pid) + "/tracks?limit=100")
-            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (r) {
+              /* Reading a private playlist's tracks needs the
+                 playlist-read scopes; without them Spotify answers
+                 403 and the old code swallowed it, leaving the crate
+                 stuck on "No playable songs" while music played.
+                 Remember the block so the crate can say what's
+                 actually wrong (a one-time reconnect grants them). */
+              if (r.status === 403) state.crateBlocked = true;
+              return r.ok ? r.json() : null;
+            })
             .then(function (j) {
               state.crateLoading = false;
               if (!j || !j.items) { renderCrate(); return; }
@@ -2078,18 +2178,29 @@
             })
             .catch(function () { state.crateLoading = false; renderCrate(); });
         }
+        /* What the crate deals from: the current playlist's own tracks
+           when they could be read; until then (or for a playlist
+           Spotify won't hand over) the playback queue — the upcoming
+           songs of the very context that's playing, which needs no
+           extra permission. The song already on the turntable is
+           never dealt. */
+        function crateSourcePool() {
+          if (state.cratePool.length) return state.cratePool;
+          return state.queuePool.filter(function (t) { return t.id !== state.trackId; });
+        }
         function dealCrate() {
-          if (!state.cratePool.length) { state.cratePicks = []; renderCrate(); return; }
+          var src = crateSourcePool();
+          if (!src.length) { state.cratePicks = []; renderCrate(); return; }
           var prevIds = state.cratePicks.map(function (p) { return p.id; }).join(",");
           var best = null;
           for (var attempt = 0; attempt < 6; attempt++) {
-            var copy = state.cratePool.slice();
+            var copy = src.slice();
             for (var i = copy.length - 1; i > 0; i--) {
               var k = Math.floor(Math.random() * (i + 1));
               var tmp = copy[i]; copy[i] = copy[k]; copy[k] = tmp;
             }
             best = copy.slice(0, Math.min(3, copy.length));
-            if (state.cratePool.length <= 3) break;
+            if (src.length <= 3) break;
             if (best.map(function (p) { return p.id; }).join(",") !== prevIds) break;
           }
           state.cratePicks = best || [];
@@ -2104,9 +2215,11 @@
             note.hidden = false;
             note.textContent = state.crateLoading
               ? "Loading picks from this playlist…"
-              : state.contextType === "playlist"
-                ? "No playable songs found in this playlist."
-                : "Play a playlist and three picks will appear here. Drag one onto the big vinyl to play it, or tap it.";
+              : state.crateBlocked && state.contextType === "playlist"
+                ? "The crate can't read this playlist yet — reconnect Spotify once (Settings → Disconnect → Connect) to grant playlist access."
+                : state.contextType === "playlist"
+                  ? "No playable songs found in this playlist."
+                  : "Play a playlist and three picks will appear here. Drag one onto the big vinyl to play it, or tap it.";
             return;
           }
           note.hidden = true;
@@ -2142,6 +2255,7 @@
         }
         function playCrateTrack(track) {
           if (!track || needConnection()) return;
+          pokeSdkAudio();
           var body = (state.contextType === "playlist" && state.contextUri)
             ? { context_uri: state.contextUri, offset: { uri: track.uri } }
             : { uris: [track.uri] };
@@ -2234,7 +2348,7 @@
         if (crateShuffleBtn) {
           crateShuffleBtn.addEventListener("click", function () {
             if (needConnection()) return;
-            if (!state.cratePool.length) {
+            if (!state.cratePool.length && !state.queuePool.length) {
               maybeFetchCratePool();
               if (state.contextType !== "playlist") toast("Play a playlist first — the crate deals from what's playing.");
               else if (!state.crateLoading) toast("No songs to deal from this playlist yet.");
@@ -2259,6 +2373,26 @@
                 };
               } else state.nextUp = null;
               renderUpNext();
+              /* The queue doubles as the crate's fallback pool: these
+                 are the upcoming songs of the context that's playing,
+                 so the crate can deal three picks whenever something
+                 is playing, even before the playlist itself can be
+                 read. Rebuilt on every queue fetch; if the crate is
+                 sitting empty, deal from it straight away. */
+              var qp = [];
+              (j.queue || []).forEach(function (t) {
+                if (!t || !t.id || !t.uri) return;
+                for (var i = 0; i < qp.length; i++) if (qp[i].id === t.id) return;
+                qp.push({
+                  id: t.id,
+                  uri: t.uri,
+                  title: t.name || "",
+                  artist: t.artists ? t.artists.map(function (a) { return a.name; }).join(", ") : "",
+                  art: t.album && t.album.images && t.album.images.length ? t.album.images[t.album.images.length - 1].url : ""
+                });
+              });
+              state.queuePool = qp;
+              if (!state.cratePicks.length && qp.length) dealCrate();
             }).catch(function () {});
         }
         function renderUpNext() {
