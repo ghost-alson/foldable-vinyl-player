@@ -196,9 +196,19 @@
         background: var(--panel-2); border: 1px solid var(--line);
         box-shadow: 0 8px 20px rgba(46, 36, 14, 0.18);
         display: grid; place-items: center; flex: 0 0 auto;
+        position: relative; cursor: pointer;
       }
       .album-art-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
       .album-art-note { width: 36%; height: 36%; color: var(--faint); }
+      /* Tiny tracklist affordance in the art's corner: the art is a
+         tap target (tap flips to the album tracklist, long-press
+         still enlarges it), and this badge is the only hint. */
+      .art-tracks-badge {
+        position: absolute; right: 6px; bottom: 6px; width: 24px; height: 24px;
+        border-radius: 6px; background: rgba(12, 8, 3, 0.58); color: #fff;
+        display: grid; place-items: center; pointer-events: none;
+      }
+      .art-tracks-badge svg { width: 14px; height: 14px; }
       .album-name {
         margin: 10px 0 0; font-size: 13.5px; font-weight: 700; line-height: 1.3; color: var(--ink);
         display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
@@ -524,6 +534,35 @@
         box-shadow: inset 0 1px 3px rgba(20, 10, 1, 0.65), 0 1px 0 var(--wood-rim);
       }
       .deck.playing .power-dot i { background: var(--danger); box-shadow: 0 0 8px var(--danger), inset 0 1px 2px rgba(0,0,0,0.4); }
+      /* Tempo readout: a tiny 8-segment LED inset into the wood at
+         the platter's bottom-right corner, clear of every control.
+         The digits sit over a ghost "888" so the unlit segments
+         show faintly, like a real LED module; the whole thing stays
+         dim red — a glow you notice, not a light that shouts. */
+      .bpm-display {
+        position: absolute; right: 2%; bottom: 4%; z-index: 2;
+        display: flex; align-items: baseline; gap: 6px;
+        padding: 5px 8px 6px; border-radius: 5px;
+        background: linear-gradient(180deg, #241008, #170806);
+        border: 1px solid rgba(20, 8, 2, 0.75);
+        box-shadow:
+          inset 0 2px 6px rgba(0, 0, 0, 0.85),
+          inset 0 -1px 2px rgba(255, 120, 80, 0.10),
+          0 1px 0 var(--wood-rim);
+      }
+      .bpm-label, .bpm-unit {
+        font-family: "IBM Plex Mono", monospace; font-size: 7.5px; letter-spacing: 0.16em;
+        color: rgba(255, 130, 95, 0.5); text-transform: uppercase;
+      }
+      .bpm-digits {
+        position: relative; display: inline-block; width: 47px; text-align: right;
+        font-family: "IBM Plex Mono", monospace; font-size: 15px; font-weight: 500;
+        letter-spacing: 0.14em; line-height: 1;
+      }
+      .bpm-ghost { position: absolute; right: 0; top: 0; color: rgba(255, 64, 32, 0.13); opacity: 0; }
+      .bpm-display.has-bpm .bpm-ghost { opacity: 1; }
+      .bpm-num { position: relative; color: rgba(255, 84, 54, 0.6); text-shadow: 0 0 5px rgba(255, 60, 30, 0.26); }
+      .bpm-display.has-bpm .bpm-num { color: #ff5030; text-shadow: 0 0 7px rgba(255, 64, 32, 0.5), 0 0 2px rgba(255, 90, 60, 0.65); }
       /* Transport: one joined strip of equal square keys, like the
          piano keys on a cassette deck — no gaps between them. The
          whole strip sits in a single slot routed into the wood, and
@@ -726,6 +765,58 @@
       .sr-title { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .sr-sub { margin-top: 2px; font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+      /* ---------- album tracklist (flip from the album art) ---------- */
+      #tracklistSheet {
+        position: absolute; inset: 0; z-index: 21; display: none;
+        flex-direction: column; background: var(--bg); color: var(--ink);
+        padding: max(10px, env(safe-area-inset-top)) 20px 12px;
+      }
+      #tracklistSheet.open {
+        display: flex;
+        animation: tlFlip .38s cubic-bezier(.32,.72,.28,1);
+        transform-origin: 10% 32%;
+      }
+      @keyframes tlFlip {
+        from { transform: perspective(1100px) rotateY(-26deg); opacity: .15; }
+        to { transform: perspective(1100px) rotateY(0deg); opacity: 1; }
+      }
+      @media (prefers-reduced-motion: reduce) { #tracklistSheet.open { animation: none; } }
+      .tl-head { display: flex; align-items: center; gap: 11px; min-height: 48px; }
+      .tl-thumb {
+        width: 44px; height: 44px; min-height: 44px; border-radius: 6px; overflow: hidden;
+        padding: 0; flex: 0 0 auto; background: var(--panel-2);
+        border: 1px solid var(--line); display: grid; place-items: center;
+      }
+      .tl-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .tl-meta { flex: 1; min-width: 0; }
+      .tl-album { margin: 0; font-size: 14.5px; font-weight: 800; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .tl-artist { margin: 2px 0 0; font-size: 12px; font-weight: 600; color: var(--brass); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .tl-list {
+        flex: 1; min-height: 0; overflow-y: auto; margin-top: 8px;
+        -webkit-overflow-scrolling: touch; scrollbar-width: thin;
+      }
+      .tl-disc {
+        margin: 12px 2px 4px; font-family: "IBM Plex Mono", monospace; font-size: 10px;
+        letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint);
+      }
+      .tl-row {
+        display: flex; align-items: center; gap: 11px; width: 100%; min-height: 50px;
+        padding: 6px 4px; border: 0; border-bottom: 1px solid var(--line);
+        background: transparent; color: var(--ink); text-align: left;
+      }
+      .tl-row:active { background: var(--panel); }
+      .tl-row.cur { background: var(--panel); }
+      .tl-num {
+        font-family: "IBM Plex Mono", monospace; font-size: 11px; color: var(--faint);
+        width: 22px; text-align: right; flex: 0 0 auto;
+      }
+      .tl-row.cur .tl-num { color: var(--brass); }
+      .tl-main { flex: 1; min-width: 0; }
+      .tl-title { display: block; font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .tl-row.cur .tl-title { color: var(--brass); }
+      .tl-sub { display: block; margin-top: 1px; font-size: 11.5px; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .tl-dur { font-family: "IBM Plex Mono", monospace; font-size: 11.5px; color: var(--muted); flex: 0 0 auto; }
+
       /* ---------- sleep timer popover (from the moon button) ---------- */
       #sleepPop {
         position: absolute; top: 56px; right: 16px; z-index: 26; display: none;
@@ -836,9 +927,10 @@
 
         <div id="playView">
           <aside class="album-col" aria-label="Album">
-            <div class="album-art-wrap">
+            <div class="album-art-wrap" id="albumArtWrap" role="button" tabindex="0" aria-label="Album artwork — tap for the album tracklist, long-press to enlarge">
               <img id="albumArt" alt="Album artwork" style="display:none;" />
               <svg class="album-art-note" id="albumArtNote" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 18.5a3.5 3.5 0 1 1-2-3.16V5.6c0-.4.27-.76.65-.87l10-2.5A1 1 0 0 1 19 3.2v11.3a3.5 3.5 0 1 1-2-3.16V6.07l-8 2v10.43z"/></svg>
+              <span class="art-tracks-badge" id="artTracksBadge" style="display:none;" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg></span>
             </div>
             <p class="album-name" id="trackAlbum"></p>
             <p class="album-artist-name" id="trackArtist">—</p>
@@ -891,6 +983,27 @@
           </div>
         </div>
 
+        <!-- Album tracklist: flipped open by tapping the album art.
+             Tapping a track plays it in the album; the header art or
+             the close button flips back to the artwork view. -->
+        <div id="tracklistSheet" role="dialog" aria-label="Album tracklist">
+          <div class="tl-head">
+            <button class="tl-thumb" id="tlThumbBtn" type="button" aria-label="Back to album artwork">
+              <img id="tlThumb" alt="" style="display:none;" />
+            </button>
+            <div class="tl-meta">
+              <p class="tl-album" id="tlAlbum"></p>
+              <p class="tl-artist" id="tlArtist"></p>
+            </div>
+            <button class="iconbtn" id="tlClose" type="button" aria-label="Close tracklist">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+          <div class="tl-list" id="tlList">
+            <p class="search-hint">Loading tracklist…</p>
+          </div>
+        </div>
+
         <!-- Sleep timer popover: only reachable while a timer runs (moon button). -->
         <div id="sleepPop" role="dialog" aria-label="Sleep timer">
           <p id="sleepLeftText">Sleep timer running.</p>
@@ -924,6 +1037,11 @@
               </svg>
             </div>
             <div class="power-dot"><i></i>POWER</div>
+            <div class="bpm-display" id="bpmDisplay" role="img" aria-label="Tempo in beats per minute">
+              <span class="bpm-label">Tempo</span>
+              <span class="bpm-digits"><span class="bpm-ghost" aria-hidden="true">888</span><span class="bpm-num" id="bpmValue">---</span></span>
+              <span class="bpm-unit">BPM</span>
+            </div>
           </div>
 
           <div class="sidecol">
@@ -1137,7 +1255,8 @@
           access: LS.get("vp_access") || "",
           refresh: LS.get("vp_refresh") || "",
           expiresAt: parseInt(LS.get("vp_expires") || "0", 10),
-          trackId: null, title: "", artist: "", album: "", art: "",
+          trackId: null, trackUri: "", title: "", artist: "", album: "", albumId: "", albumUri: "", art: "",
+          bpm: null, bpmFor: null,
           duration: 0, baseProgress: 0, baseTs: 0,
           playing: false, deviceId: null, deviceName: "",
           shuffle: false, repeat: "off", volume: 50,
@@ -1395,6 +1514,9 @@
           state.title = item.name || "";
           state.artist = item.artists ? item.artists.map(function (a) { return a.name; }).join(", ") : "";
           state.album = item.album ? item.album.name : "";
+          state.trackUri = item.uri || (item.id ? "spotify:track:" + item.id : "");
+          state.albumUri = item.album && item.album.uri ? item.album.uri : "";
+          state.albumId = state.albumUri ? parseSpotifyId(state.albumUri) : "";
           state.art = item.album && item.album.images && item.album.images.length ? item.album.images[0].url : "";
           state.duration = item.duration_ms || s.duration || 0;
           state.baseProgress = s.position || 0;
@@ -1416,6 +1538,7 @@
           if (changed) {
             state.lyricsTries = 0;
             fetchLyrics(item);
+            fetchTempo(item.id);
             fetchQueue();
             /* Same re-deal as the poll's track change: a new song
                means a fresh random three in the crate. */
@@ -1501,6 +1624,9 @@
             state.artist = (item.artists ? item.artists.map(function (a) { return a.name; }).join(", ")
               : (item.show ? item.show.publisher : "")) || "";
             state.album = item.album ? item.album.name : "";
+            state.trackUri = item.uri || "";
+            state.albumId = item.album ? (item.album.id || "") : "";
+            state.albumUri = item.album ? (item.album.uri || "") : "";
             state.art = item.album && item.album.images && item.album.images.length ? item.album.images[0].url : "";
             state.duration = item.duration_ms || 0;
             state.baseProgress = j.progress_ms || 0;
@@ -1511,6 +1637,7 @@
             if (changed) {
               state.lyricsTries = 0;
               fetchLyrics(item);
+              fetchTempo(item.id);
               fetchQueue();
               /* A new song is on the turntable — however it got
                  there (natural progression, a skip, a crate drop):
@@ -1526,7 +1653,9 @@
           state.baseProgress = 0; state.duration = 0;
           state.title = "Nothing playing";
           state.artist = "Tap play — the music starts right here";
-          state.album = ""; state.art = "";
+          state.album = ""; state.art = ""; state.albumId = ""; state.albumUri = ""; state.trackUri = "";
+          state.bpm = null; state.bpmFor = null; renderBpm();
+          closeTracklist();
           state.lines = []; state.lineIdx = -2; state.lyricsFor = null;
           state.lyricsState = "none"; state.lyricsTries = 0;
           state.nextUp = null; state.showTr = false;
@@ -1731,6 +1860,8 @@
           $("#trackTitle").textContent = state.title || "Nothing playing";
           $("#trackArtist").textContent = state.artist || "—";
           $("#trackAlbum").textContent = state.album || "";
+          var artBadge = $("#artTracksBadge");
+          if (artBadge) artBadge.style.display = state.art ? "grid" : "none";
           var img = $("#labelArt"), note = $("#labelNote");
           var topImg = $("#albumArt"), topNote = $("#albumArtNote");
           if (state.art) {
@@ -1753,6 +1884,7 @@
           renderTonearm();
           applyArtColor(state.art);
           renderUpNext();
+          updateTlCurrent();
           updatePoster();
           renderPlayState();
           $("#shuffleBtn").classList.toggle("on", state.shuffle);
@@ -2693,8 +2825,230 @@
           else im.style.display = "none";
         }
 
-        /* ============ album art zoom (long-press) ============ */
+        /* ============ tempo (BPM) LED on the deck ============
+           Spotify's audio-features for the current track carries
+           its tempo. Fetched once per track change (poll and SDK
+           paths both call fetchTempo) and shown on the little red
+           LED inset in the wood at the platter's corner. If Spotify
+           won't hand the tempo over for this app or track, the LED
+           just rests on "---" — no guess is ever shown. */
+        function parseSpotifyId(uri) {
+          if (!uri) return "";
+          var parts = String(uri).split(":");
+          return parts.length >= 3 ? parts[parts.length - 1] : "";
+        }
+        function renderBpm() {
+          var el = $("#bpmValue");
+          if (!el) return;
+          var has = typeof state.bpm === "number" && state.bpm > 0;
+          el.textContent = has ? String(Math.round(state.bpm)) : "---";
+          var disp = $("#bpmDisplay");
+          if (disp) disp.classList.toggle("has-bpm", has);
+        }
+        function fetchTempo(trackId) {
+          if (!trackId) { state.bpm = null; state.bpmFor = null; renderBpm(); return; }
+          if (state.bpmFor === trackId) { renderBpm(); return; }
+          state.bpmFor = trackId;
+          state.bpm = null;
+          renderBpm();
+          if (!state.access) return;
+          api("/audio-features/" + encodeURIComponent(trackId))
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (j) {
+              if (state.bpmFor !== trackId) return;
+              if (j && typeof j.tempo === "number" && j.tempo > 0) state.bpm = j.tempo;
+              renderBpm();
+            })
+            .catch(function () { if (state.bpmFor === trackId) renderBpm(); });
+        }
+
+        /* ============ album tracklist (flip from the album art) ============
+           Tapping the album art flips the top half to the album's
+           tracklist: the album's own tracks, fetched from Spotify
+           once per album and cached, in album order (with Disc
+           headers on multi-disc albums). The track that's playing
+           is highlighted. Tapping a row plays it inside the album
+           context, so the album keeps playing after it; the sheet
+           then flips back to the art. The header art thumbnail or
+           the close button flips back without playing anything. */
+        var tlSeq = 0;
+        var tlCache = {};
+        function tracklistIsOpen() {
+          var s = $("#tracklistSheet");
+          return !!(s && s.classList.contains("open"));
+        }
+        function toggleTracklist() {
+          if (tracklistIsOpen()) closeTracklist();
+          else openTracklist();
+        }
+        function openTracklist() {
+          if (!state.access) { toast("Connect Spotify first."); openSheet(); return; }
+          if (!state.trackId || !state.albumId) { toast("No album for this track."); return; }
+          var sheet = $("#tracklistSheet");
+          sheet.setAttribute("data-album", state.albumId);
+          $("#tlAlbum").textContent = state.album || "Album";
+          $("#tlArtist").textContent = state.artist || "";
+          var th = $("#tlThumb");
+          if (state.art) { th.setAttribute("src", state.art); th.style.display = "block"; }
+          else th.style.display = "none";
+          sheet.classList.add("open");
+          fetchTracklist(state.albumId);
+        }
+        function closeTracklist() {
+          var s = $("#tracklistSheet");
+          if (s) s.classList.remove("open");
+        }
+        function tlHint(msg) {
+          var box = $("#tlList");
+          if (!box) return;
+          box.innerHTML = "";
+          var p = document.createElement("p");
+          p.className = "search-hint";
+          p.textContent = msg;
+          box.appendChild(p);
+        }
+        function fetchTracklist(albumId) {
+          var cached = tlCache[albumId];
+          if (cached) { renderTracklist(cached); return; }
+          tlHint("Loading tracklist…");
+          var seq = ++tlSeq;
+          var tracks = [];
+          function page(offset) {
+            return api("/albums/" + encodeURIComponent(albumId) + "/tracks?limit=50&offset=" + offset)
+              .then(function (r) { return r.ok ? r.json() : null; })
+              .then(function (j) {
+                if (!j || !j.items) return null;
+                j.items.forEach(function (t) {
+                  if (!t || !t.id) return;
+                  tracks.push({
+                    id: t.id,
+                    uri: t.uri || ("spotify:track:" + t.id),
+                    title: t.name || "",
+                    num: t.track_number || 0,
+                    disc: t.disc_number || 1,
+                    dur: t.duration_ms || 0,
+                    artist: t.artists ? t.artists.map(function (a) { return a.name; }).join(", ") : ""
+                  });
+                });
+                if (j.next && offset < 100) return page(offset + 50);
+                return tracks;
+              });
+          }
+          page(0).then(function (done) {
+            if (seq !== tlSeq) return;
+            if (!done || !done.length) { tlHint("Couldn't load this album's tracks."); return; }
+            tlCache[albumId] = done;
+            renderTracklist(done);
+          }).catch(function () {
+            if (seq === tlSeq) tlHint("Couldn't load this album's tracks — check your connection.");
+          });
+        }
+        function renderTracklist(tracks) {
+          var box = $("#tlList");
+          if (!box) return;
+          box.innerHTML = "";
+          var multi = false, i;
+          for (i = 0; i < tracks.length; i++) if (tracks[i].disc > 1) { multi = true; break; }
+          var lastDisc = 0;
+          tracks.forEach(function (t) {
+            if (multi && t.disc !== lastDisc) {
+              lastDisc = t.disc;
+              var h = document.createElement("p");
+              h.className = "tl-disc";
+              h.textContent = "Disc " + t.disc;
+              box.appendChild(h);
+            }
+            var row = document.createElement("button");
+            row.type = "button";
+            row.className = "tl-row" + (t.id === state.trackId ? " cur" : "");
+            row.setAttribute("data-track-id", t.id);
+            row.setAttribute("aria-label", "Play " + t.title + (t.artist ? " by " + t.artist : ""));
+            var num = document.createElement("span");
+            num.className = "tl-num";
+            num.textContent = t.num ? String(t.num) : "";
+            row.appendChild(num);
+            var main = document.createElement("span");
+            main.className = "tl-main";
+            var title = document.createElement("span");
+            title.className = "tl-title";
+            title.textContent = t.title;
+            main.appendChild(title);
+            if (t.artist && t.artist !== state.artist) {
+              var sub = document.createElement("span");
+              sub.className = "tl-sub";
+              sub.textContent = t.artist;
+              main.appendChild(sub);
+            }
+            row.appendChild(main);
+            var dur = document.createElement("span");
+            dur.className = "tl-dur";
+            dur.textContent = t.dur ? fmt(t.dur) : "";
+            row.appendChild(dur);
+            row.addEventListener("click", function () { playAlbumTrack(t); });
+            box.appendChild(row);
+          });
+          box.scrollTop = 0;
+        }
+        /* Keep an open tracklist honest while music moves on: if the
+           album changes under it, reload for the new album; either
+           way, move the "now playing" highlight to the new track. */
+        function updateTlCurrent() {
+          if (!tracklistIsOpen()) return;
+          var sheet = $("#tracklistSheet");
+          var forAlbum = sheet.getAttribute("data-album");
+          if (state.albumId && forAlbum && state.albumId !== forAlbum) {
+            sheet.setAttribute("data-album", state.albumId);
+            $("#tlAlbum").textContent = state.album || "Album";
+            $("#tlArtist").textContent = state.artist || "";
+            var th = $("#tlThumb");
+            if (state.art) { th.setAttribute("src", state.art); th.style.display = "block"; }
+            fetchTracklist(state.albumId);
+            return;
+          }
+          var rows = $("#tlList").querySelectorAll(".tl-row");
+          for (var i = 0; i < rows.length; i++) {
+            rows[i].classList.toggle("cur", rows[i].getAttribute("data-track-id") === state.trackId);
+          }
+        }
+        function playAlbumTrack(track) {
+          if (!track || needConnection()) return;
+          pokeSdkAudio();
+          var body = state.albumUri
+            ? { context_uri: state.albumUri, offset: { uri: track.uri } }
+            : { uris: [track.uri] };
+          var path = "/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : "");
+          api(path, { method: "PUT", body: body }).then(function (r) {
+            if (r && r.status === 403) { toast("Spotify Premium is required for playback control."); return; }
+            if (r && r.status === 404) {
+              startOnSdkPlayer(function (ok) {
+                if (ok) {
+                  setTimeout(function () {
+                    api(path, { method: "PUT", body: body }).then(function () { setTimeout(poll, 700); }).catch(function () {});
+                  }, 500);
+                } else {
+                  toast("No Spotify device awake. Open the Spotify app on your phone, then try again.", 6000);
+                }
+              });
+            } else {
+              setTimeout(poll, 700);
+            }
+            closeTracklist();
+          }).catch(function () { toast("Could not reach Spotify to play that song."); });
+        }
+        $("#tlClose").addEventListener("click", closeTracklist);
+        $("#tlThumbBtn").addEventListener("click", closeTracklist);
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape" && tracklistIsOpen()) closeTracklist();
+        });
+
+        /* ============ album art: tap flips to the tracklist, long-press zooms ============
+           A short tap on the art toggles the album tracklist; a
+           press held past half a second still opens the full-screen
+           zoom, exactly as before. When the zoom fires it stamps a
+           short suppress window so the click that follows the
+           release doesn't also flip the tracklist open underneath. */
         var zoomTimer = null;
+        var zoomSuppressUntil = 0;
         var artWrap = document.querySelector(".album-art-wrap");
         if (artWrap) {
           artWrap.addEventListener("contextmenu", function (e) { e.preventDefault(); });
@@ -2702,12 +3056,21 @@
             if (!state.art) return;
             clearTimeout(zoomTimer);
             zoomTimer = setTimeout(function () {
+              zoomSuppressUntil = Date.now() + 700;
               $("#artZoomImg").setAttribute("src", state.art);
               $("#artZoom").classList.add("open");
             }, 550);
           });
           ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) {
             artWrap.addEventListener(ev, function () { clearTimeout(zoomTimer); });
+          });
+          artWrap.addEventListener("click", function () {
+            if (Date.now() < zoomSuppressUntil) return;
+            if ($("#artZoom").classList.contains("open")) return;
+            toggleTracklist();
+          });
+          artWrap.addEventListener("keydown", function (e) {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleTracklist(); }
           });
         }
         $("#artZoom").addEventListener("click", function () { this.classList.remove("open"); });
