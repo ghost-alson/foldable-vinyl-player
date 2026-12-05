@@ -1299,7 +1299,8 @@
           alsonUri: null, alsonId: null, alsonTracks: [], alsonFetchedAt: 0,
           alsonFetching: false, alsonWaiters: [],
           alsonPool: [], alsonPoolAt: 0, alsonPoolLoading: false, alsonPoolWaiters: [], alsonPoolComplete: false,
-          milgramPending: false, milgramRetry: 0
+          milgramPending: false, milgramPool: [], milgramPoolAt: 0, milgramPoolComplete: false, milgramKickAt: 0,
+          crateMode: "random"
         };
 
         /* ============ toast ============ */
@@ -1573,8 +1574,8 @@
             fetchTempo(item.id);
             fetchQueue();
             /* Same re-deal as the poll's track change: a new song
-               means a fresh random three in the crate. */
-            dealCrate();
+               means a fresh three in the crate. */
+            redealCrate();
           }
         }
         /* Spotify's documented unlock for the in-page player: the
@@ -1674,8 +1675,8 @@
               fetchQueue();
               /* A new song is on the turntable — however it got
                  there (natural progression, a skip, a crate drop):
-                 deal the crate a fresh random three. */
-              dealCrate();
+                 deal the crate a fresh three. */
+              redealCrate();
             } else if (state.pollCount % 5 === 0) fetchQueue();
             else if ((state.lyricsState === "loading" || state.lyricsState === "failed") && state.lyricsTries < 3 && Date.now() - state.lyricsTs > 12000) fetchLyrics(item);
           }).catch(function () { /* keep last known state; next poll retries */ });
@@ -2050,7 +2051,7 @@
            handlers below: a tap that barely moves still toggles play,
            while a real drag scrubs instead. */
         $("#vinyl").addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); togglePlay(); } });
-        $("#nextBtn").addEventListener("click", function () { skip("/me/player/next"); dealCrate(); });
+        $("#nextBtn").addEventListener("click", function () { skip("/me/player/next"); redealCrate(); });
         $("#prevBtn").addEventListener("click", function () { skip("/me/player/previous"); });
         $("#shuffleBtn").addEventListener("click", function () {
           if (needConnection()) return;
@@ -2673,7 +2674,7 @@
                  re-reads it on a later poll, and the M deal never
                  settles from it (see finishMilgramDeal). */
               state.cratePoolComplete = readComplete;
-              dealCrate();
+              redealCrate();
               resolveMilgramPending();
             })
             .catch(function () { state.crateLoading = false; renderCrate(); resolveMilgramPending(); });
@@ -2720,6 +2721,36 @@
           }
           state.cratePicks = best || [];
           renderCrate();
+        }
+        /* Every automatic re-deal (a track change in the poll or
+           the SDK handler, the next button, a crate pick starting,
+           a pool landing in the crate) goes through here, because
+           the crate remembers what it last dealt on purpose: after
+           an M tap it is in MILGRAM mode, and a re-deal deals a
+           fresh MILGRAM three from the M button's own pool. The
+           plain random deal here is what used to overwrite the M
+           deal the moment a pick started playing — with shuffle on,
+           Spotify also jumps the context around, firing yet another
+           track-change deal — collapsing the three to whatever the
+           live queue still held. The dice returns the crate to
+           random mode; the same-artist deal is a one-shot and
+           leaves the crate in random mode too. */
+        function redealCrate() {
+          if (state.crateMode === "milgram") {
+            if (dealMilgramFromPool() > 0) return;
+            /* The MILGRAM snapshot isn't on hand yet (the crate was
+               wiped by a context change before the pool ever
+               loaded): start the read, throttled, and deal when it
+               lands if the crate is still in MILGRAM mode. */
+            if (Date.now() - state.milgramKickAt > 30000) {
+              state.milgramKickAt = Date.now();
+              refreshMilgramPool(function () {
+                if (state.crateMode === "milgram" && !state.cratePicks.length) dealMilgramFromPool();
+              });
+            }
+            return;
+          }
+          dealCrate();
         }
         /* ============ same-artist deal: the crate's second button ============
            Deals a fresh three from the same source pool as the dice
@@ -2782,18 +2813,29 @@
           return true;
         }
         /* ============ MILGRAM deal: the crate's third button ============
-           Deals a fresh three from the same source pool as the dice
-           (the current playlist, or the queue fallback), but only
-           songs that are MILGRAM songs. The artist names are all
-           different — "MILGRAM ユノ (CV: …)", "MILGRAM フータ
-           (CV: …)", "MILGRAM ムウ (CV: …)" and so on — so exact
-           artist matching won't work. Match by substring instead:
-           a song counts when its artist name, album name, or track
-           title contains "MILGRAM", case-insensitive. If there are
-           fewer than three MILGRAM songs, whatever there is is
-           dealt. If there are none, the current picks are left
-           untouched and false is returned so the caller can say so.
-           The dice and same-artist deals above are not touched. */
+           The M button deals three random MILGRAM songs — and only
+           that. It answers to its own pool (state.milgramPool):
+           the MILGRAM subset of the "alson" playlist, snapshotted
+           from a complete read of that playlist's track list.
+           Nothing about the live player feeds it — not the
+           playback queue, not the current context, not the crate's
+           playlist pool — because the queue is exactly where the
+           transport's shuffle and repeat settings do their work:
+           Spotify builds the queue out of the playing context
+           under those settings, so with shuffle on it is a
+           shuffled sample of the list (on a 602-song playlist,
+           about two of its fifty MILGRAM songs land in a
+           twenty-song queue — the two cards the M button kept
+           dealing), and repeat shrinks it further. A playlist
+           track-list read doesn't care about any of that, so the
+           M deal deals the same random three out of the fifty
+           whether shuffle and repeat are on or off.
+           The artist names are all different — "MILGRAM ユノ
+           (CV: …)", "MILGRAM フータ (CV: …)", "MILGRAM ムウ
+           (CV: …)" and so on — so exact artist matching won't
+           work. Match by substring instead: a song counts when
+           its artist name, album name, or track title contains
+           "MILGRAM", case-insensitive. */
         function isMilgramTrack(t) {
           if (!t) return false;
           var needle = "milgram";
@@ -2806,50 +2848,13 @@
           }
           return false;
         }
-        function dealCrateMilgram() {
-          var src = crateSourcePool();
-          if (!src.length) return false;
-          var milPool = src.filter(isMilgramTrack);
-          if (!milPool.length) return false;
-          var prevIds = state.cratePicks.map(function (p) { return p.id; }).join(",");
-          var best = null;
-          for (var attempt = 0; attempt < 6; attempt++) {
-            best = shuffledCopy(milPool).slice(0, Math.min(3, milPool.length));
-            if (milPool.length <= 3) break;
-            if (best.map(function (p) { return p.id; }).join(",") !== prevIds) break;
-          }
-          state.cratePicks = best || [];
-          renderCrate();
-          return true;
-        }
-        /* ============ the M deal's safety net ============
-           The plain deal above reads crateSourcePool(), which falls
-           back to the playback queue whenever the playlist pool is
-           empty — and the queue only holds a handful of upcoming
-           songs, so it may contain just two MILGRAM tracks. (The
-           screenshot that prompted this: the two cards dealt were
-           exactly the queue's two MILGRAM songs, one of them the
-           "Up next" track, while the playlist itself holds many
-           more.) The playlist pool is empty whenever its read has
-           not finished yet — it now pages through the whole list,
-           which takes a moment — or was blocked, or playback has
-           no playlist context at all (a song started from search
-           can play as a bare list of URIs). So an M tap works from
-           the playlist-grade pools first (the current playlist,
-           plus the "alson" playlist read in full below); if they
-           hold fewer than three MILGRAM songs it waits for the
-           playlist read to land, then digs through "alson" directly,
-           and only ever settles for the queue as a last resort.
-           A pool can also be present but UNFINISHED — a read that
-           lost a page somewhere along the list (on "alson" every
-           MILGRAM song sits past track 550, so losing the
-           offset-500 page leaves a pool with none of them). An
-           unfinished pool is never settled from either: the tap
-           forces a fresh read of the playlist and finishes when
-           that lands, and the queue fallback, when it truly is
-           all that's left, says so instead of silently dealing
-           two cards. */
-        function milgramCandidates(includeQueue) {
+        /* The deal pool: the dedicated MILGRAM snapshot, plus any
+           MILGRAM songs in the current playlist's pool when that
+           read is COMPLETE and the turntable's playlist is a
+           different one from "alson" (deduped by id either way —
+           the merge is a bonus, never a dependency). The song on
+           the turntable is never dealt. */
+        function milgramDealPool() {
           var seen = {}, out = [];
           function add(list) {
             (list || []).forEach(function (t) {
@@ -2858,13 +2863,13 @@
               if (t.id !== state.trackId && isMilgramTrack(t)) out.push(t);
             });
           }
-          add(state.cratePool);
-          add(state.alsonPool);
-          if (includeQueue) add(state.queuePool);
+          add(state.milgramPool);
+          if (state.cratePoolComplete) add(state.cratePool);
           return out;
         }
-        function dealMilgramFrom(milPool) {
-          if (!milPool.length) return false;
+        function dealMilgramFromPool() {
+          var milPool = milgramDealPool();
+          if (!milPool.length) return 0;
           var prevIds = state.cratePicks.map(function (p) { return p.id; }).join(",");
           var best = null;
           for (var attempt = 0; attempt < 6; attempt++) {
@@ -2874,7 +2879,75 @@
           }
           state.cratePicks = best || [];
           renderCrate();
-          return true;
+          return state.cratePicks.length;
+        }
+        /* Snapshot the MILGRAM subset out of the "alson" pool's
+           full read (fetchAlsonPool below — the same paged,
+           retried track-list read the crate's alson tier uses).
+           Only a COMPLETE read refreshes the snapshot as fresh: a
+           read cut short may be missing exactly the songs the M
+           button exists for (every MILGRAM song on "alson" sits
+           past track 550, so a read that died at offset 500 holds
+           none of them), so a partial read only fills an empty
+           snapshot and is re-read on the next tap. done(ok) fires
+           either way; ok says whether a complete snapshot is on
+           hand afterwards. */
+        function refreshMilgramPool(done) {
+          done = done || function () {};
+          if (state.milgramPoolComplete && Date.now() - state.milgramPoolAt < 300000) { done(true); return; }
+          fetchAlsonPool(function (ok) {
+            if (ok && state.alsonPoolComplete) {
+              state.milgramPool = state.alsonPool.filter(isMilgramTrack);
+              state.milgramPoolComplete = true;
+              state.milgramPoolAt = Date.now();
+            } else if (!state.milgramPool.length && state.alsonPool.length) {
+              state.milgramPool = state.alsonPool.filter(isMilgramTrack);
+              state.milgramPoolComplete = false;
+            }
+            done(state.milgramPoolComplete);
+          });
+        }
+        /* An M tap. Deals three from the dedicated pool the moment
+           it is on hand; if the snapshot still has to be read, the
+           tap parks (milgramPending) and finishMilgramDeal deals
+           the instant the read lands. The queue is never dealt
+           from, so a short deal can now only mean the playlist
+           itself holds fewer than three MILGRAM songs, or Spotify
+           genuinely won't hand the list over — and both of those
+           say so instead of silently dealing two cards. */
+        function dealCrateMilgramSmart() {
+          state.crateMode = "milgram";
+          if (state.milgramPoolComplete || milgramDealPool().length >= 3) {
+            dealMilgramFromPool();
+            /* A stale or partial snapshot still deals instantly;
+               refresh it in the background so the next tap draws
+               on the current list. */
+            if (!state.milgramPoolComplete || Date.now() - state.milgramPoolAt >= 300000) {
+              refreshMilgramPool(function () {});
+            }
+            return;
+          }
+          state.milgramPending = true;
+          state.milgramKickAt = Date.now();
+          toast("Reading your playlist — your MILGRAM three lands in a moment…");
+          refreshMilgramPool(function (ok) {
+            if (!state.milgramPending) return;
+            state.milgramPending = false;
+            finishMilgramDeal(ok);
+          });
+        }
+        function finishMilgramDeal(readComplete) {
+          var dealt = dealMilgramFromPool();
+          if (dealt >= 3) return;
+          if (dealt > 0) {
+            toast(readComplete
+              ? "That's every MILGRAM song in the playlist."
+              : "Spotify only handed over part of the playlist — that's every MILGRAM song that could be read.");
+            return;
+          }
+          toast(state.crateBlocked
+            ? "Spotify won't hand over the playlist — reconnect once (Settings → Disconnect → Connect) so the crate can read it."
+            : "No MILGRAM songs found in the playlist.");
         }
         /* Read the "alson" playlist's tracks with full metadata —
            fetchAlsonPlaylist only keeps ids and uris, which can't
@@ -2954,70 +3027,18 @@
            in flight parks itself; maybeFetchCratePool calls this
            the moment the read lands (or gives up), and the deal is
            finished from the full pool instead of the queue. */
+        /* An M tap that arrived while the MILGRAM snapshot was
+           still being read parks itself; this is called when the
+           current playlist's own read lands, and if that read was
+           complete and holds three MILGRAM songs the deal finishes
+           from the merged pool straight away. (The snapshot read's
+           own completion finishes the tap the rest of the time —
+           see dealCrateMilgramSmart.) */
         function resolveMilgramPending() {
           if (!state.milgramPending) return;
+          if (milgramDealPool().length < 3) return;
           state.milgramPending = false;
-          finishMilgramDeal();
-        }
-        function finishMilgramDeal() {
-          var mil = milgramCandidates(false);
-          if (mil.length >= 3) { dealMilgramFrom(mil); return; }
-          /* The current playlist's pool may be an unfinished read
-             (see the safety-net note above): force one fresh read
-             past the poll's backoff gate and let
-             resolveMilgramPending bring the deal back here when it
-             lands, rather than settling for the queue. Twice at
-             most per tap, so a playlist Spotify truly won't hand
-             over can't loop the tap forever. */
-          if (state.contextType === "playlist" && state.contextUri && !state.cratePoolComplete && !state.crateBlocked && state.milgramRetry < 2) {
-            state.milgramRetry += 1;
-            state.milgramPending = true;
-            state.crateFetchAt = 0;
-            maybeFetchCratePool();
-            if (state.crateLoading) return;
-            state.milgramPending = false;
-          }
-          fetchAlsonPool(function () {
-            mil = milgramCandidates(false);
-            if (mil.length) { dealMilgramFrom(mil); return; }
-            mil = milgramCandidates(true);
-            if (mil.length) {
-              dealMilgramFrom(mil);
-              /* A short deal out of the queue is a last resort, not
-                 a success: say why it is short instead of leaving
-                 two unexplained cards in the crate. */
-              if (mil.length < 3) {
-                toast(state.crateBlocked
-                  ? "Spotify won't hand over the whole playlist — reconnect once (Settings → Disconnect → Connect) so the crate can read it."
-                  : "Spotify only handed over part of the playlist — that's every MILGRAM song that could be read.");
-              }
-              return;
-            }
-            toast(state.crateBlocked
-              ? "Spotify won't hand over the playlist — reconnect once (Settings → Disconnect → Connect) so the crate can read it."
-              : "No MILGRAM songs found in the playlist.");
-          });
-        }
-        function dealCrateMilgramSmart() {
-          state.milgramRetry = 0;
-          var mil = milgramCandidates(false);
-          if (mil.length >= 3) { dealMilgramFrom(mil); return; }
-          /* The playlist read may still be paging through the
-             list — park the tap and let resolveMilgramPending
-             finish the deal when it lands, rather than dealing
-             short from the queue right now. */
-          if (state.contextType === "playlist" && state.crateLoading) {
-            state.milgramPending = true;
-            toast("Reading the whole playlist — your MILGRAM three lands in a moment…");
-            return;
-          }
-          if (state.contextType === "playlist" && !state.cratePool.length && !state.crateBlocked) {
-            state.milgramPending = true;
-            maybeFetchCratePool();
-            if (state.crateLoading) { toast("Reading the whole playlist — your MILGRAM three lands in a moment…"); return; }
-            state.milgramPending = false;
-          }
-          finishMilgramDeal();
+          dealMilgramFromPool();
         }
         function renderCrate() {
           var box = $("#crateRecords");
@@ -3085,7 +3106,7 @@
               /* A new song is starting from the crate: deal a fresh
                  three straight away (the track-change deal in the poll
                  covers the same moment a beat later). */
-              dealCrate();
+              redealCrate();
               if (r && r.status === 404) {
                 startOnSdkPlayer(function (ok) {
                   if (ok) {
@@ -3205,6 +3226,7 @@
               else if (!state.crateLoading) toast("No songs to deal from this playlist yet.");
               return;
             }
+            state.crateMode = "random";
             dealCrate();
           });
         }
@@ -3222,6 +3244,7 @@
               else if (!state.crateLoading) toast("No songs to deal from this playlist yet.");
               return;
             }
+            state.crateMode = "random";
             if (!dealCrateArtist()) {
               var who = currentArtistNames()[0] || state.artist || "this artist";
               toast("No other songs by " + who + " in this playlist.");
@@ -3232,12 +3255,11 @@
         if (crateMilgramBtn) {
           crateMilgramBtn.addEventListener("click", function () {
             if (needConnection()) return;
-            /* Not the plain dealCrateMilgram: that deals from
-               whatever pool is on hand, queue included, and dealt
-               only two cards when the queue was all there was.
-               The smart deal waits for / fetches the full playlist
-               before settling, so a tap deals three MILGRAM cards
-               whenever the playlist holds three. */
+            /* The M deal answers to its own MILGRAM pool — a
+               snapshot of the playlist's MILGRAM songs, read from
+               the playlist's track list — never to the live queue,
+               so the transport's shuffle and repeat settings can't
+               reach it. */
             dealCrateMilgramSmart();
           });
         }
@@ -3279,7 +3301,7 @@
                 });
               });
               state.queuePool = qp;
-              if (!state.cratePicks.length && qp.length) dealCrate();
+              if (!state.cratePicks.length && qp.length) redealCrate();
             }).catch(function () {});
         }
         function renderUpNext() {
