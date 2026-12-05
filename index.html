@@ -362,6 +362,9 @@
         box-shadow: 0 -1px 0 var(--wood-rim);
       }
       .crate-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }
+      /* The two crate deal buttons sit side by side at the head's
+         right edge: the dice (any song) and the artist button. */
+      .crate-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
       .crate-label {
         font-family: "IBM Plex Mono", monospace; font-size: 9.5px; letter-spacing: 0.14em;
         text-transform: uppercase; color: var(--wood-muted);
@@ -1101,9 +1104,14 @@
           <div class="crate" id="crate">
             <div class="crate-head">
               <span class="crate-label">Crate · From this playlist</span>
+              <div class="crate-actions">
               <button class="crate-shuffle" id="crateShuffleBtn" type="button" aria-label="Shuffle crate — deal three new random songs">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.2" cy="8.2" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.8" cy="8.2" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="8.2" cy="15.8" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.8" cy="15.8" r="1.3" fill="currentColor" stroke="none"/></svg>
               </button>
+              <button class="crate-shuffle" id="crateArtistBtn" type="button" aria-label="Same artist shuffle — deal three new random songs by the artist now playing" title="Same artist">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              </button>
+              </div>
             </div>
             <div class="crate-records" id="crateRecords"></div>
             <p class="crate-note" id="crateNote">Play a playlist and three picks will appear here. Drag one onto the big vinyl to play it, or tap it.</p>
@@ -1265,7 +1273,7 @@
           access: LS.get("vp_access") || "",
           refresh: LS.get("vp_refresh") || "",
           expiresAt: parseInt(LS.get("vp_expires") || "0", 10),
-          trackId: null, trackUri: "", title: "", artist: "", album: "", albumId: "", albumUri: "", art: "",
+          trackId: null, trackUri: "", title: "", artist: "", artistNames: [], album: "", albumId: "", albumUri: "", art: "",
           bpm: null, bpmFor: null,
           duration: 0, baseProgress: 0, baseTs: 0,
           playing: false, deviceId: null, deviceName: "",
@@ -1523,6 +1531,7 @@
           state.trackId = item.id;
           state.title = item.name || "";
           state.artist = item.artists ? item.artists.map(function (a) { return a.name; }).join(", ") : "";
+          state.artistNames = item.artists ? item.artists.map(function (a) { return a.name || ""; }).filter(Boolean) : [];
           state.album = item.album ? item.album.name : "";
           state.trackUri = item.uri || (item.id ? "spotify:track:" + item.id : "");
           state.albumUri = item.album && item.album.uri ? item.album.uri : "";
@@ -1633,6 +1642,7 @@
             state.title = item.name || "";
             state.artist = (item.artists ? item.artists.map(function (a) { return a.name; }).join(", ")
               : (item.show ? item.show.publisher : "")) || "";
+            state.artistNames = item.artists ? item.artists.map(function (a) { return a.name || ""; }).filter(Boolean) : [];
             state.album = item.album ? item.album.name : "";
             state.trackUri = item.uri || "";
             state.albumId = item.album ? (item.album.id || "") : "";
@@ -1663,6 +1673,7 @@
           state.baseProgress = 0; state.duration = 0;
           state.title = "Nothing playing";
           state.artist = "Tap play — the music starts right here";
+          state.artistNames = [];
           state.album = ""; state.art = ""; state.albumId = ""; state.albumUri = ""; state.trackUri = "";
           state.bpm = null; state.bpmFor = null; renderBpm();
           closeTracklist();
@@ -2579,6 +2590,9 @@
                   uri: t.uri,
                   title: t.name || "",
                   artist: t.artists ? t.artists.map(function (a) { return a.name; }).join(", ") : "",
+                  artists: t.artists ? t.artists.map(function (a) { return a.name || ""; }).filter(Boolean) : [],
+                  album: t.album ? (t.album.name || "") : "",
+                  albumId: t.album ? (t.album.id || "") : "",
                   art: crateArt(t.album && t.album.images)
                 });
               });
@@ -2614,6 +2628,66 @@
           }
           state.cratePicks = best || [];
           renderCrate();
+        }
+        /* ============ same-artist deal: the crate's second button ============
+           Deals a fresh three from the same source pool as the dice
+           (the current playlist, or the queue fallback), but only
+           songs by the artist of the track now playing — any of its
+           credited artists counts, matched by name, case aside.
+           When the playlist holds fewer than three by that artist,
+           whatever artist songs there are are dealt and the rest of
+           the three is filled from the same album as the playing
+           track (by album id when both sides carry one, else by
+           album name). If neither pool has anything, the current
+           picks are left untouched and false is returned so the
+           caller can say so. The dice's dealCrate above is not
+           touched by any of this. */
+        function normName(s) { return String(s || "").trim().toLowerCase(); }
+        function poolArtistNames(t) {
+          if (t && t.artists && t.artists.length) return t.artists;
+          return t && t.artist ? String(t.artist).split(",").map(function (s) { return s.trim(); }).filter(Boolean) : [];
+        }
+        function currentArtistNames() {
+          if (state.artistNames && state.artistNames.length) return state.artistNames;
+          return state.artist ? String(state.artist).split(",").map(function (s) { return s.trim(); }).filter(Boolean) : [];
+        }
+        function shuffledCopy(arr) {
+          var copy = arr.slice();
+          for (var i = copy.length - 1; i > 0; i--) {
+            var k = Math.floor(Math.random() * (i + 1));
+            var tmp = copy[i]; copy[i] = copy[k]; copy[k] = tmp;
+          }
+          return copy;
+        }
+        function sameAlbumAsCurrent(t) {
+          if (!t) return false;
+          if (state.albumId && t.albumId) return t.albumId === state.albumId;
+          return !!state.album && !!t.album && normName(t.album) === normName(state.album);
+        }
+        function dealCrateArtist() {
+          var src = crateSourcePool();
+          if (!src.length) return false;
+          var cur = currentArtistNames().map(normName).filter(Boolean);
+          if (!cur.length) return false;
+          var artistPool = src.filter(function (t) {
+            return poolArtistNames(t).some(function (n) { return cur.indexOf(normName(n)) !== -1; });
+          });
+          var albumPool = src.filter(function (t) {
+            return artistPool.indexOf(t) === -1 && sameAlbumAsCurrent(t);
+          });
+          if (!artistPool.length && !albumPool.length) return false;
+          var prevIds = state.cratePicks.map(function (p) { return p.id; }).join(",");
+          var best = null;
+          for (var attempt = 0; attempt < 6; attempt++) {
+            var picks = shuffledCopy(artistPool).slice(0, Math.min(3, artistPool.length));
+            if (picks.length < 3) picks = picks.concat(shuffledCopy(albumPool).slice(0, 3 - picks.length));
+            best = picks;
+            if (artistPool.length + albumPool.length <= 3) break;
+            if (best.map(function (p) { return p.id; }).join(",") !== prevIds) break;
+          }
+          state.cratePicks = best || [];
+          renderCrate();
+          return true;
         }
         function renderCrate() {
           var box = $("#crateRecords");
@@ -2786,6 +2860,26 @@
             dealCrate();
           });
         }
+        var crateArtistBtn = $("#crateArtistBtn");
+        if (crateArtistBtn) {
+          crateArtistBtn.addEventListener("click", function () {
+            if (needConnection()) return;
+            if (!state.trackId || !currentArtistNames().length) {
+              toast("Play a song first — this deals songs by the artist now playing.");
+              return;
+            }
+            if (!state.cratePool.length && !state.queuePool.length) {
+              maybeFetchCratePool();
+              if (state.contextType !== "playlist") toast("Play a playlist first — the crate deals from what's playing.");
+              else if (!state.crateLoading) toast("No songs to deal from this playlist yet.");
+              return;
+            }
+            if (!dealCrateArtist()) {
+              var who = currentArtistNames()[0] || state.artist || "this artist";
+              toast("No other songs by " + who + " in this playlist.");
+            }
+          });
+        }
 
         /* ============ what's next (queue) ============ */
         function fetchQueue() {
@@ -2817,6 +2911,9 @@
                   uri: t.uri,
                   title: t.name || "",
                   artist: t.artists ? t.artists.map(function (a) { return a.name; }).join(", ") : "",
+                  artists: t.artists ? t.artists.map(function (a) { return a.name || ""; }).filter(Boolean) : [],
+                  album: t.album ? (t.album.name || "") : "",
+                  albumId: t.album ? (t.album.id || "") : "",
                   art: crateArt(t.album && t.album.images)
                 });
               });
