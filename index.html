@@ -2643,9 +2643,24 @@
            Spotify won't hand over) the playback queue — the upcoming
            songs of the very context that's playing, which needs no
            extra permission. The song already on the turntable is
-           never dealt. */
+           never dealt.
+           Between the playlist pool and the queue sits the "alson"
+           pool the M deal loads (fetchAlsonPool): a full playlist
+           read with the same metadata. It has to be a tier here,
+           not just inside the M deal — the M button dealt its three
+           MILGRAM cards from that pool while this fallback still
+           went straight to the queue, so the moment one of the
+           three was played, the track-change re-deal drew on the
+           live queue alone, filtered out the song now playing, and
+           dealt whatever was left in it: a single card
+           ("アンダーカバー") in the screenshot that reported it.
+           With the alson tier in place, a re-deal after an M pick
+           deals a fresh three from the same full playlist the M
+           deal used. */
         function crateSourcePool() {
-          var src = state.cratePool.length ? state.cratePool : state.queuePool;
+          var src = state.cratePool.length ? state.cratePool
+            : state.alsonPool.length ? state.alsonPool
+            : state.queuePool;
           return src.filter(function (t) { return t.id !== state.trackId; });
         }
         function dealCrate() {
@@ -2945,31 +2960,49 @@
         function playCrateTrack(track) {
           if (!track || needConnection()) return;
           pokeSdkAudio();
-          var body = (state.contextType === "playlist" && state.contextUri)
-            ? { context_uri: state.contextUri, offset: { uri: track.uri } }
-            : { uris: [track.uri] };
-          var path = "/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : "");
-          api(path, { method: "PUT", body: body }).then(function (r) {
-            if (r && r.status === 403) { toast("Spotify Premium is required for playback control."); return; }
-            /* A new song is starting from the crate: deal a fresh
-               three straight away (the track-change deal in the poll
-               covers the same moment a beat later). */
-            dealCrate();
-            if (r && r.status === 404) {
-              startOnSdkPlayer(function (ok) {
-                if (ok) {
-                  setTimeout(function () {
-                    var retryPath = "/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : "");
-                    api(retryPath, { method: "PUT", body: body }).then(function () { setTimeout(poll, 700); }).catch(function () {});
-                  }, 500);
-                } else {
-                  toast("No Spotify device awake. Open the Spotify app on your phone, then try again.", 6000);
-                }
-              });
-              return;
-            }
-            setTimeout(poll, 700);
-          }).catch(function () { toast("Could not reach Spotify to play that song."); });
+          /* With a playlist on the turntable the pick plays inside
+             it, starting at the pick. With anything else on the
+             turntable (an album, a bare song) the pick used to play
+             alone — a single uri, no context — and that stranded
+             the crate: the poll saw the context vanish,
+             maybeFetchCratePool wiped the picks, and the re-deal
+             only had the shrinking live queue to draw from, so a
+             three dealt by the M button collapsed to the one card
+             the queue still held. So outside a playlist the pick
+             plays the way a search tap does — back inside the
+             "alson" playlist when it belongs there (searchPlayBody),
+             which also gives next / previous a playlist to skip
+             through again, and the new playlist context lets the
+             crate pool refill from it on the next poll. */
+          if (state.contextType === "playlist" && state.contextUri) {
+            sendCratePlay({ context_uri: state.contextUri, offset: { uri: track.uri } });
+          } else {
+            fetchAlsonPlaylist(function () { sendCratePlay(searchPlayBody(track).body); });
+          }
+          function sendCratePlay(body) {
+            var path = "/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : "");
+            api(path, { method: "PUT", body: body }).then(function (r) {
+              if (r && r.status === 403) { toast("Spotify Premium is required for playback control."); return; }
+              /* A new song is starting from the crate: deal a fresh
+                 three straight away (the track-change deal in the poll
+                 covers the same moment a beat later). */
+              dealCrate();
+              if (r && r.status === 404) {
+                startOnSdkPlayer(function (ok) {
+                  if (ok) {
+                    setTimeout(function () {
+                      var retryPath = "/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : "");
+                      api(retryPath, { method: "PUT", body: body }).then(function () { setTimeout(poll, 700); }).catch(function () {});
+                    }, 500);
+                  } else {
+                    toast("No Spotify device awake. Open the Spotify app on your phone, then try again.", 6000);
+                  }
+                });
+                return;
+              }
+              setTimeout(poll, 700);
+            }).catch(function () { toast("Could not reach Spotify to play that song."); });
+          }
         }
         /* Drag with gesture lock: touch-action:none (CSS) + pointer
            capture + preventDefault on down/move keep the swipe inside
