@@ -3340,12 +3340,20 @@
         }
 
         /* ============ tempo (BPM) LED on the deck ============
-           Spotify's audio-features for the current track carries
-           its tempo. Fetched once per track change (poll and SDK
-           paths both call fetchTempo) and shown on the little red
-           LED inset in the wood centred underneath the platter. If Spotify
-           won't hand the tempo over for this app or track, the LED
-           just rests on "---" — no guess is ever shown. */
+           The current track's tempo, fetched once per track change
+           (poll and SDK paths both call fetchTempo) and shown on the
+           little red LED in the knobs row. Spotify itself no longer
+           serves it to this app: /audio-features has answered 403 to
+           every app that wasn't in extended quota mode by 27 Nov
+           2024, and there is no Spotify replacement endpoint — which
+           is why the LED sat on "---" for every song. The tempo now
+           comes from ReccoBeats, a free database keyed by Spotify
+           track ID that mirrors the old audio-features fields (no key
+           or login needed); Spotify's endpoint stays as a fallback in
+           case it ever answers again. If neither has the track, the
+           LED just rests on "---" — no guess is ever shown. Results
+           are cached per track for the session, so skipping back to
+           a song shows its tempo instantly. */
         function parseSpotifyId(uri) {
           if (!uri) return "";
           var parts = String(uri).split(":");
@@ -3359,18 +3367,47 @@
           var disp = $("#bpmDisplay");
           if (disp) disp.classList.toggle("has-bpm", has);
         }
+        var tempoCache = {};
         function fetchTempo(trackId) {
           if (!trackId) { state.bpm = null; state.bpmFor = null; renderBpm(); return; }
           if (state.bpmFor === trackId) { renderBpm(); return; }
           state.bpmFor = trackId;
           state.bpm = null;
           renderBpm();
-          if (!state.access) return;
-          api("/audio-features/" + encodeURIComponent(trackId))
+          if (typeof tempoCache[trackId] === "number") {
+            state.bpm = tempoCache[trackId];
+            renderBpm();
+            return;
+          }
+          /* ReccoBeats first: one plain GET, no Spotify token
+             involved, so shuffle / repeat / playback state can't
+             affect it. Its content entries carry the Spotify track
+             ID in href — prefer the entry that names this track. */
+          fetch("https://api.reccobeats.com/v1/audio-features?ids=" + encodeURIComponent(trackId), { headers: { Accept: "application/json" } })
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (j) {
+              var t = null;
+              if (j && j.content && j.content.length) {
+                for (var i = 0; i < j.content.length; i++) {
+                  var c = j.content[i];
+                  if (c && typeof c.tempo === "number" && c.tempo > 0 && c.href && c.href.indexOf(trackId) !== -1) { t = c.tempo; break; }
+                }
+                if (t === null && typeof j.content[0].tempo === "number" && j.content[0].tempo > 0) t = j.content[0].tempo;
+              }
+              return t;
+            })
+            .catch(function () { return null; })
+            .then(function (t) {
+              if (typeof t === "number") return t;
+              if (!state.access) return null;
+              return api("/audio-features/" + encodeURIComponent(trackId))
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (j) { return j && typeof j.tempo === "number" && j.tempo > 0 ? j.tempo : null; })
+                .catch(function () { return null; });
+            })
+            .then(function (t) {
               if (state.bpmFor !== trackId) return;
-              if (j && typeof j.tempo === "number" && j.tempo > 0) state.bpm = j.tempo;
+              if (typeof t === "number" && t > 0) { state.bpm = t; tempoCache[trackId] = t; }
               renderBpm();
             })
             .catch(function () { if (state.bpmFor === trackId) renderBpm(); });
