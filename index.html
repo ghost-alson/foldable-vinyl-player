@@ -1294,12 +1294,12 @@
           nextUp: null, showTr: false,
           sdkPlayer: null, sdkDeviceId: null, sdkReady: false, sdkFailed: false, sdkErrCount: 0,
           contextUri: null, contextType: null,
-          cratePool: [], cratePicks: [], crateForContext: null, crateLoading: false,
+          cratePool: [], cratePicks: [], crateForContext: null, crateLoading: false, cratePoolComplete: false,
           queuePool: [], crateFetchAt: 0, crateBlocked: false,
           alsonUri: null, alsonId: null, alsonTracks: [], alsonFetchedAt: 0,
           alsonFetching: false, alsonWaiters: [],
-          alsonPool: [], alsonPoolAt: 0, alsonPoolLoading: false, alsonPoolWaiters: [],
-          milgramPending: false
+          alsonPool: [], alsonPoolAt: 0, alsonPoolLoading: false, alsonPoolWaiters: [], alsonPoolComplete: false,
+          milgramPending: false, milgramRetry: 0
         };
 
         /* ============ toast ============ */
@@ -2552,6 +2552,13 @@
           if (!images || !images.length) return "";
           return images[Math.min(1, images.length - 1)].url || "";
         }
+        /* Playlist reads page through a list a hundred tracks at a
+           time, and a page that fails is retried after a short pause
+           instead of silently ending the read — see the reads below
+           for why a truncated pool is worse than a slow one. */
+        function pageRetryPause() {
+          return new Promise(function (res) { setTimeout(res, 900); });
+        }
         function maybeFetchCratePool() {
           if (!state.access) return;
           if (state.contextType !== "playlist" || !state.contextUri) {
@@ -2560,17 +2567,24 @@
               state.cratePool = [];
               state.cratePicks = [];
               state.crateBlocked = false;
+              state.cratePoolComplete = false;
               renderCrate();
             }
             return;
           }
           if (state.crateForContext === state.contextUri) {
-            if (state.cratePool.length || state.crateLoading) return;
-            /* A failed read (a private playlist before the playlist
-               scopes were granted answers 403) must not be retried on
-               every 4s poll — back off for a minute; the queue
-               fallback in dealCrate keeps the crate dealt meanwhile. */
-            if (Date.now() - state.crateFetchAt < 60000) return;
+            if (state.crateLoading) return;
+            if (state.cratePool.length && state.cratePoolComplete) return;
+            /* A pool that never finished reading must not be sat on
+               for the rest of the session: it is retried after a
+               pause. The pause is short when some tracks did land
+               (a page dropped mid-read — worth another try soon)
+               and a full minute when nothing landed at all (a
+               private playlist before the playlist scopes were
+               granted answers 403, and retrying that on every 4s
+               poll helps nobody; the queue fallback in dealCrate
+               keeps the crate dealt meanwhile). */
+            if (Date.now() - state.crateFetchAt < (state.cratePool.length ? 15000 : 60000)) return;
           }
           var pid = parsePlaylistId(state.contextUri);
           if (!pid) return;
@@ -2589,8 +2603,19 @@
              until Spotify says there are no more (capped at
              1000 tracks so a huge playlist can't page forever);
              a page that fails mid-way keeps whatever was already
-             gathered rather than throwing the pool away. */
+             gathered rather than throwing the pool away.
+             A failed page is also retried (below) before it may
+             end the read, and the pool only counts as COMPLETE
+             when the paging actually reaches the end of the list.
+             That distinction is the whole game on the "alson"
+             playlist: all fifty of its MILGRAM songs sit at
+             positions 553–602, so a read that lost the offset-500
+             page — one dropped request, one rate-limit answer —
+             held five hundred songs and not a single MILGRAM one,
+             yet was trusted as the whole playlist, and the M
+             button dealt the queue's two MILGRAM songs forever. */
           var pool = [];
+          var readComplete = false;
           function addPageItems(items) {
             (items || []).forEach(function (it) {
               var t = it && it.track;
@@ -2607,7 +2632,7 @@
               });
             });
           }
-          function page(offset) {
+          function page(offset, attempt) {
             return api("/playlists/" + encodeURIComponent(pid) + "/tracks?limit=100&offset=" + offset)
               .then(function (r) {
                 /* Reading a private playlist's tracks needs the
@@ -2620,19 +2645,34 @@
                 return r.ok ? r.json() : null;
               })
               .then(function (j) {
-                if (!j || !j.items) return;
+                if (!j || !j.items) {
+                  /* A dropped or rate-limited page gets two more
+                     tries before it is allowed to end the read
+                     short — one bad page must not truncate the
+                     pool (see the note above the read). */
+                  if (attempt < 2) return pageRetryPause().then(function () { return page(offset, attempt + 1); });
+                  return;
+                }
                 addPageItems(j.items);
                 if (state.crateForContext !== state.contextUri) return;
-                if (j.next && offset + 100 < 1000) return page(offset + 100);
+                if (j.next && offset + 100 < 1000) return page(offset + 100, 0);
+                readComplete = true;
               })
-              .catch(function () {});
+              .catch(function () {
+                if (attempt < 2) return pageRetryPause().then(function () { return page(offset, attempt + 1); });
+              });
           }
-          page(0)
+          page(0, 0)
             .then(function () {
               state.crateLoading = false;
               if (state.crateForContext !== state.contextUri) { renderCrate(); resolveMilgramPending(); return; }
               if (!pool.length) { renderCrate(); resolveMilgramPending(); return; }
               state.cratePool = pool;
+              /* A short pool still serves the plain crate deals,
+                 but it is marked incomplete: the gate at the top
+                 re-reads it on a later poll, and the M deal never
+                 settles from it (see finishMilgramDeal). */
+              state.cratePoolComplete = readComplete;
               dealCrate();
               resolveMilgramPending();
             })
@@ -2799,7 +2839,16 @@
            plus the "alson" playlist read in full below); if they
            hold fewer than three MILGRAM songs it waits for the
            playlist read to land, then digs through "alson" directly,
-           and only ever settles for the queue as a last resort. */
+           and only ever settles for the queue as a last resort.
+           A pool can also be present but UNFINISHED — a read that
+           lost a page somewhere along the list (on "alson" every
+           MILGRAM song sits past track 550, so losing the
+           offset-500 page leaves a pool with none of them). An
+           unfinished pool is never settled from either: the tap
+           forces a fresh read of the playlist and finishes when
+           that lands, and the queue fallback, when it truly is
+           all that's left, says so instead of silently dealing
+           two cards. */
         function milgramCandidates(includeQueue) {
           var seen = {}, out = [];
           function add(list) {
@@ -2830,18 +2879,24 @@
         /* Read the "alson" playlist's tracks with full metadata —
            fetchAlsonPlaylist only keeps ids and uris, which can't
            be matched against "MILGRAM". Paged like the crate read,
-           cached for five minutes like the search path's copy.
-           done(ok) fires either way; ok just says whether a pool
-           is on hand afterwards. */
+           with the same page retries, and cached for five minutes
+           like the search path's copy — but ONLY a complete read
+           is cached: a pool cut short by a failed page may be
+           missing exactly the songs the M button is looking for
+           (every MILGRAM song on "alson" sits past track 550, so
+           a read that died at offset 500 cached five hundred
+           songs, none of them MILGRAM, and M taps dealt the
+           queue's two for the whole five minutes). done(ok) fires
+           either way; ok says whether a complete pool is on hand
+           afterwards. */
         function fetchAlsonPool(done) {
           done = done || function () {};
-          if (state.alsonPool.length && Date.now() - state.alsonPoolAt < 300000) { done(true); return; }
+          if (state.alsonPool.length && state.alsonPoolComplete && Date.now() - state.alsonPoolAt < 300000) { done(true); return; }
           state.alsonPoolWaiters.push(done);
           if (state.alsonPoolLoading) return;
           state.alsonPoolLoading = true;
           function finish(ok) {
             state.alsonPoolLoading = false;
-            if (ok) state.alsonPoolAt = Date.now();
             var waiters = state.alsonPoolWaiters;
             state.alsonPoolWaiters = [];
             waiters.forEach(function (fn) { fn(ok); });
@@ -2849,11 +2904,15 @@
           fetchAlsonPlaylist(function () {
             if (!state.alsonId) { finish(false); return; }
             var pool = [];
-            function page(offset) {
+            var readComplete = false;
+            function page(offset, attempt) {
               return api("/playlists/" + encodeURIComponent(state.alsonId) + "/tracks?limit=100&offset=" + offset)
                 .then(function (r) { return r.ok ? r.json() : null; })
                 .then(function (j) {
-                  if (!j || !j.items) return;
+                  if (!j || !j.items) {
+                    if (attempt < 2) return pageRetryPause().then(function () { return page(offset, attempt + 1); });
+                    return;
+                  }
                   j.items.forEach(function (it) {
                     var t = it && it.track;
                     if (!t || !t.id || !t.uri) return;
@@ -2868,13 +2927,26 @@
                       art: crateArt(t.album && t.album.images)
                     });
                   });
-                  if (j.next && offset + 100 < 1000) return page(offset + 100);
+                  if (j.next && offset + 100 < 1000) return page(offset + 100, 0);
+                  readComplete = true;
                 })
-                .catch(function () {});
+                .catch(function () {
+                  if (attempt < 2) return pageRetryPause().then(function () { return page(offset, attempt + 1); });
+                });
             }
-            page(0).then(function () {
-              if (pool.length) state.alsonPool = pool;
-              finish(pool.length > 0);
+            page(0, 0).then(function () {
+              if (readComplete) {
+                state.alsonPool = pool;
+                state.alsonPoolComplete = true;
+                state.alsonPoolAt = Date.now();
+              } else if (!state.alsonPool.length && pool.length) {
+                /* A partial read still beats the queue for the
+                   plain deals, so keep it — but it is not cached
+                   as fresh and never counts as the whole list. */
+                state.alsonPool = pool;
+                state.alsonPoolComplete = false;
+              }
+              finish(state.alsonPoolComplete);
             });
           });
         }
@@ -2890,17 +2962,44 @@
         function finishMilgramDeal() {
           var mil = milgramCandidates(false);
           if (mil.length >= 3) { dealMilgramFrom(mil); return; }
+          /* The current playlist's pool may be an unfinished read
+             (see the safety-net note above): force one fresh read
+             past the poll's backoff gate and let
+             resolveMilgramPending bring the deal back here when it
+             lands, rather than settling for the queue. Twice at
+             most per tap, so a playlist Spotify truly won't hand
+             over can't loop the tap forever. */
+          if (state.contextType === "playlist" && state.contextUri && !state.cratePoolComplete && !state.crateBlocked && state.milgramRetry < 2) {
+            state.milgramRetry += 1;
+            state.milgramPending = true;
+            state.crateFetchAt = 0;
+            maybeFetchCratePool();
+            if (state.crateLoading) return;
+            state.milgramPending = false;
+          }
           fetchAlsonPool(function () {
             mil = milgramCandidates(false);
             if (mil.length) { dealMilgramFrom(mil); return; }
             mil = milgramCandidates(true);
-            if (mil.length) { dealMilgramFrom(mil); return; }
+            if (mil.length) {
+              dealMilgramFrom(mil);
+              /* A short deal out of the queue is a last resort, not
+                 a success: say why it is short instead of leaving
+                 two unexplained cards in the crate. */
+              if (mil.length < 3) {
+                toast(state.crateBlocked
+                  ? "Spotify won't hand over the whole playlist — reconnect once (Settings → Disconnect → Connect) so the crate can read it."
+                  : "Spotify only handed over part of the playlist — that's every MILGRAM song that could be read.");
+              }
+              return;
+            }
             toast(state.crateBlocked
               ? "Spotify won't hand over the playlist — reconnect once (Settings → Disconnect → Connect) so the crate can read it."
               : "No MILGRAM songs found in the playlist.");
           });
         }
         function dealCrateMilgramSmart() {
+          state.milgramRetry = 0;
           var mil = milgramCandidates(false);
           if (mil.length >= 3) { dealMilgramFrom(mil); return; }
           /* The playlist read may still be paging through the
