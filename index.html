@@ -586,13 +586,14 @@
       .vinyl.spinning .disc { animation-play-state: running; }
       .vinyl.scrubbing .disc { animation-play-state: paused; }
       /* Patterned pressings: most songs stay plain (the default
-         above); about one in four gets one of four two-colour
+         above); about one in four gets one of ten two-colour
          designs in the art's colours — half & half, rings,
-         diagonal split, sunburst — chosen deterministically per
-         song in applyArtColor. MILGRAM songs always get one of
-         the four. A fine groove overlay and the usual sheen sit
+         diagonal split, sunburst, quarters, waves, bullseye,
+         yin-yang, centre glow, side fade — chosen deterministically
+         per song in applyArtColor. MILGRAM songs always get one
+         of the ten. A fine groove overlay and the usual sheen sit
          over the pattern so it still reads as a record. No
-         splatter, no swirl. */
+         splatter, no swirl, no ink-in-water. */
       .disc[data-design="half"] {
         background:
           radial-gradient(circle at 34% 30%, rgba(255,255,255,0.13), transparent 46%),
@@ -616,6 +617,71 @@
           radial-gradient(circle at 34% 30%, rgba(255,255,255,0.13), transparent 46%),
           repeating-radial-gradient(circle, rgba(0,0,0,0.16) 0 1px, transparent 1px 4px),
           repeating-conic-gradient(from var(--vinyl-angle, 0deg), var(--vinyl-1, #0b0b0b) 0deg 18deg, var(--vinyl-2, #181818) 18deg 36deg);
+      }
+      /* Quarters: four quadrants alternating the two colours,
+         turned by the per-track angle so it doesn't always start
+         at the same clock position. */
+      .disc[data-design="quarters"] {
+        background:
+          radial-gradient(circle at 34% 30%, rgba(255,255,255,0.13), transparent 46%),
+          repeating-radial-gradient(circle, rgba(0,0,0,0.16) 0 1px, transparent 1px 4px),
+          conic-gradient(from var(--vinyl-angle, 0deg), var(--vinyl-1, #0b0b0b) 0deg 90deg, var(--vinyl-2, #181818) 90deg 180deg, var(--vinyl-1, #0b0b0b) 180deg 270deg, var(--vinyl-2, #181818) 270deg 360deg);
+      }
+      /* Waves: horizontal wavy bands of the second colour laid
+         over the first — two offset rows of scallop circles tiled
+         across the disc make the stripe edges undulate like water
+         instead of running straight. */
+      .disc[data-design="waves"] {
+        background:
+          radial-gradient(circle at 34% 30%, rgba(255,255,255,0.13), transparent 46%),
+          repeating-radial-gradient(circle, rgba(0,0,0,0.16) 0 1px, transparent 1px 4px),
+          radial-gradient(circle at 100% 50%, transparent 20%, var(--vinyl-2, #181818) 21%, var(--vinyl-2, #181818) 34%, transparent 35%) 0 0 / 64px 96px,
+          radial-gradient(circle at 0% 50%, transparent 20%, var(--vinyl-2, #181818) 21%, var(--vinyl-2, #181818) 34%, transparent 35%) 32px 48px / 64px 96px,
+          radial-gradient(circle at 100% 50%, transparent 20%, var(--vinyl-2, #181818) 21%, var(--vinyl-2, #181818) 34%, transparent 35%) 0 48px / 64px 96px,
+          radial-gradient(circle at 0% 50%, transparent 20%, var(--vinyl-2, #181818) 21%, var(--vinyl-2, #181818) 34%, transparent 35%) 32px 0 / 64px 96px,
+          linear-gradient(var(--vinyl-1, #0b0b0b), var(--vinyl-1, #0b0b0b));
+      }
+      /* Bullseye: a target — a few bold concentric bands sized as
+         proportions of the radius, unlike the many fine stripes
+         of "rings". The centre sits under the label, so the
+         visible rings read as a classic bullseye pressing. */
+      .disc[data-design="bullseye"] {
+        background:
+          radial-gradient(circle at 34% 30%, rgba(255,255,255,0.13), transparent 46%),
+          repeating-radial-gradient(circle, rgba(0,0,0,0.16) 0 1px, transparent 1px 4px),
+          radial-gradient(circle, var(--vinyl-2, #181818) 0 14%, var(--vinyl-1, #0b0b0b) 14% 30%, var(--vinyl-2, #181818) 30% 46%, var(--vinyl-1, #0b0b0b) 46% 62%, var(--vinyl-2, #181818) 62% 78%, var(--vinyl-1, #0b0b0b) 78% 100%);
+      }
+      /* Yin-yang: a half-and-half base, two lobes sized with
+         background tiles so their centres land a quarter of the
+         disc from the middle, and a small dot of the opposite
+         colour inside each lobe. */
+      .disc[data-design="yin-yang"] {
+        background:
+          radial-gradient(circle at 34% 30%, rgba(255,255,255,0.13), transparent 46%),
+          repeating-radial-gradient(circle, rgba(0,0,0,0.16) 0 1px, transparent 1px 4px),
+          radial-gradient(circle, var(--vinyl-1, #0b0b0b) 0 58%, transparent 68%) 50% 25% / 15% 15% no-repeat,
+          radial-gradient(circle, var(--vinyl-2, #181818) 0 58%, transparent 68%) 50% 75% / 15% 15% no-repeat,
+          radial-gradient(circle, var(--vinyl-2, #181818) 0 58%, transparent 68%) 50% 0% / 52% 52% no-repeat,
+          radial-gradient(circle, var(--vinyl-1, #0b0b0b) 0 58%, transparent 68%) 50% 100% / 52% 52% no-repeat,
+          linear-gradient(90deg, var(--vinyl-1, #0b0b0b) 0 50%, var(--vinyl-2, #181818) 50% 100%);
+      }
+      /* Centre glow: the second colour glows at the centre and
+         melts gradually into the first toward the rim — a soft
+         radial gradient, no hard edge. */
+      .disc[data-design="centre-glow"] {
+        background:
+          radial-gradient(circle at 34% 30%, rgba(255,255,255,0.13), transparent 46%),
+          repeating-radial-gradient(circle, rgba(0,0,0,0.16) 0 1px, transparent 1px 4px),
+          radial-gradient(circle, var(--vinyl-2, #181818) 0%, var(--vinyl-2, #181818) 12%, var(--vinyl-1, #0b0b0b) 68%, var(--vinyl-1, #0b0b0b) 100%);
+      }
+      /* Side fade: the two colours melt into each other across
+         the disc, first colour on the left fading to the second
+         on the right — a soft linear gradient, no hard edge. */
+      .disc[data-design="side-fade"] {
+        background:
+          radial-gradient(circle at 34% 30%, rgba(255,255,255,0.13), transparent 46%),
+          repeating-radial-gradient(circle, rgba(0,0,0,0.16) 0 1px, transparent 1px 4px),
+          linear-gradient(90deg, var(--vinyl-1, #0b0b0b) 0%, var(--vinyl-1, #0b0b0b) 18%, var(--vinyl-2, #181818) 82%, var(--vinyl-2, #181818) 100%);
       }
       @keyframes spin { to { transform: rotate(360deg); } }
       @media (prefers-reduced-motion: reduce) { .disc { animation: none; } }
@@ -2636,8 +2702,10 @@
            id rolls the design, so the same song always gets the
            same pressing and different songs differ. 75% of songs
            stay plain (the tint above); 25% get a pattern, split
-           equally (~6.25% each) between half & half, rings,
-           diagonal split and sunburst — never splatter or swirl.
+           equally (2.5% each) between the ten designs — half &
+           half, rings, diagonal split, sunburst, quarters, waves,
+           bullseye, yin-yang, centre glow and side fade — never
+           splatter, swirl or ink-in-water.
            MILGRAM songs are the exception: they always get a
            pattern, because that plain roll left a run of fifteen
            MILGRAM songs in a row without one special design.
@@ -2664,17 +2732,23 @@
         }
         function designForTrack(id, milgram) {
           if (!id) return { design: "plain", angle: 0 };
-          var names = ["half", "rings", "diag", "sunburst"];
+          var names = ["half", "rings", "diag", "sunburst", "quarters", "waves", "bullseye", "yin-yang", "centre-glow", "side-fade"];
           var angle = hashStr("angle:" + id) % 36;
           /* MILGRAM pressings are always patterned: with the
              plain 25% roll below, fifteen MILGRAM songs in a row
              came up without a single special design, so a
-             MILGRAM song now always gets one of the four — the
-             same hash picks which, so the same song keeps the
-             same design every time it plays. */
-          if (milgram) return { design: names[hashStr("vinyl:" + id) % 4], angle: angle };
-          var roll = hashStr("vinyl:" + id) % 16;
-          if (roll >= 4) return { design: "plain", angle: 0 };
+             MILGRAM song now always gets one of the ten — the
+             same per-track hash picks which (hash % 10), so the
+             ~50 MILGRAM songs spread across all ten designs,
+             roughly five songs per pattern, and the same song
+             keeps the same design every time it plays. */
+          if (milgram) return { design: names[hashStr("vinyl:" + id) % 10], angle: angle };
+          /* Non-MILGRAM: 25% patterned, split equally across the
+             ten designs — hash % 40 gives forty buckets, ten of
+             them patterned (one per design, 2.5% each) and the
+             other thirty plain. */
+          var roll = hashStr("vinyl:" + id) % 40;
+          if (roll >= 10) return { design: "plain", angle: 0 };
           return { design: names[roll], angle: angle };
         }
         /* Is the song on the turntable a MILGRAM song? The
