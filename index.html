@@ -633,30 +633,30 @@
         box-shadow: 0 0 0 2px rgba(0,0,0,0.4);
       }
       /* The tonearm's angle is driven from playback progress by
-         renderTonearm(): parked at -9deg with the needle resting
-         off the record's east edge, dropped at 0.4deg on the outer
+         renderTonearm(): parked at 0deg with the needle resting
+         off the record's east edge, dropped at 9deg on the outer
          groove when a song starts, then travelling inward to
-         28.6deg at the inner groove as the song plays — outside
+         30.4deg at the inner groove as the song plays — outside
          in, like a real turntable. A short linear transition
          smooths the 250ms progress updates into one continuous
          travel.
-         The pivot is mounted on the halo around the record —
-         the platter recess carved into the wood (.platter::before,
-         the ring between the vinyl's edge at r 100 and the
-         recess's edge at r 115): its centre sits at (184, 24) in
-         the 200-unit viewBox, 113.3 units from the spindle, so
-         the mounting plate (r 14, inner edge at 99.3) sits in
-         that ring to the record's north-east, anchored to the
-         platter instead of floating out on the bare wood, and
-         not on the record itself. The arm (126 long from the
-         pivot) reaches in over the grooves from there.
+         The pivot is mounted out on the bare wood, clear of the
+         halo around the record entirely: its centre sits at
+         (208, -6) in the 200-unit viewBox, 151.3 units from the
+         spindle, so the mounting plate (r 14, inner edge at
+         137.3) clears both the platter recess carved into the
+         wood (.platter::before, edge at r 115) and the live
+         glow's pool of light (.glow, edge at r 134), with plain
+         deck visible between the plate and the halo's edge.
+         The arm (160 long from the pivot) reaches in over the
+         grooves from there.
          overflow: visible lets the mount, the counterweight
          stub behind the pivot and the parked headshell draw out
          past the platter box's own edges. */
       .tonearm {
         position: absolute; inset: 0; pointer-events: none; overflow: visible;
-        transform-origin: 92% 12%;
-        transform: rotate(-9deg);
+        transform-origin: 104% -3%;
+        transform: rotate(0deg);
         transition: transform .35s linear;
         filter: drop-shadow(0 3px 3px rgba(20, 10, 1, 0.35));
       }
@@ -1229,17 +1229,17 @@
                 </div>
               </div>
               <svg class="armrest" viewBox="0 0 200 200" aria-hidden="true">
-                <circle class="post" cx="205" cy="123" r="4.5" stroke-width="1.5" />
-                <circle class="post-top" cx="205" cy="123" r="1.8" />
+                <circle class="post" cx="214" cy="140" r="4.5" stroke-width="1.5" />
+                <circle class="post-top" cx="214" cy="140" r="1.8" />
               </svg>
               <svg class="tonearm" viewBox="0 0 200 200" aria-hidden="true">
-                <circle class="mount" cx="184" cy="24" r="14" stroke-width="2" />
-                <circle class="base" cx="184" cy="24" r="10" stroke-width="2" />
-                <line class="tube" x1="184" y1="24" x2="184" y2="13" />
-                <circle class="weight" cx="184" cy="12" r="5.5" stroke-width="1.5" />
-                <line class="tube" x1="184" y1="24" x2="184" y2="150" />
-                <circle cx="184" cy="24" r="5" fill="#8d8574" />
-                <rect class="shell" x="171" y="144" width="26" height="11" rx="3" transform="rotate(-12 184 150)" />
+                <circle class="mount" cx="208" cy="-6" r="14" stroke-width="2" />
+                <circle class="base" cx="208" cy="-6" r="10" stroke-width="2" />
+                <line class="tube" x1="208" y1="-6" x2="208" y2="-17" />
+                <circle class="weight" cx="208" cy="-18" r="5.5" stroke-width="1.5" />
+                <line class="tube" x1="208" y1="-6" x2="208" y2="154" />
+                <circle cx="208" cy="-6" r="5" fill="#8d8574" />
+                <rect class="shell" x="195" y="148" width="26" height="11" rx="3" transform="rotate(-12 208 154)" />
               </svg>
             </div>
             <div class="power-dot"><i></i>POWER</div>
@@ -2138,16 +2138,16 @@
           $("#playIcon").style.display = state.playing ? "none" : "block";
           $("#pauseIcon").style.display = state.playing ? "block" : "none";
         }
-        /* Tonearm, outside in: the pivot is mounted on the halo
-           (the platter recess ring) north-east of the record (see
-           .tonearm), and the arm is drawn pointing straight down
-           from it, so the CSS angle is the swing from that
+        /* Tonearm, outside in: the pivot is mounted out on the
+           bare wood north-east of the record, clear of the halo
+           (see .tonearm), and the arm is drawn pointing straight
+           down from it, so the CSS angle is the swing from that
            downward rest line. With no song loaded the arm parks
-           at -9deg, needle clear of the record over by the arm
+           at 0deg, needle clear of the record over by the arm
            rest post. With a song loaded the needle sits in the
-           groove at the song's position — 0.4deg puts the
+           groove at the song's position — 9deg puts the
            cartridge on the outer edge (start of the song),
-           28.6deg at the inner groove just outside the label (end
+           30.4deg at the inner groove just outside the label (end
            of the song) — so it tracks inward as the song plays,
            follows a scrub while one is in progress, stays put when
            paused, and swings back out to the edge when the next
@@ -2155,11 +2155,11 @@
         function renderTonearm() {
           var arm = document.querySelector(".tonearm");
           if (!arm) return;
-          var deg = -9;
+          var deg = 0;
           if (state.trackId && state.duration) {
             var p = seekScrubbing ? (seekScrubPct / 100) * state.duration : nowProgress();
             var f = Math.max(0, Math.min(1, p / state.duration));
-            deg = 0.4 + f * 28.2;
+            deg = 9 + f * 21.4;
           }
           arm.style.transform = "rotate(" + deg.toFixed(2) + "deg)";
         }
