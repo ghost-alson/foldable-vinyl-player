@@ -1297,7 +1297,9 @@
           cratePool: [], cratePicks: [], crateForContext: null, crateLoading: false,
           queuePool: [], crateFetchAt: 0, crateBlocked: false,
           alsonUri: null, alsonId: null, alsonTracks: [], alsonFetchedAt: 0,
-          alsonFetching: false, alsonWaiters: []
+          alsonFetching: false, alsonWaiters: [],
+          alsonPool: [], alsonPoolAt: 0, alsonPoolLoading: false, alsonPoolWaiters: [],
+          milgramPending: false
         };
 
         /* ============ toast ============ */
@@ -2577,40 +2579,64 @@
           state.crateLoading = true;
           state.crateBlocked = false;
           renderCrate();
-          api("/playlists/" + encodeURIComponent(pid) + "/tracks?limit=100")
-            .then(function (r) {
-              /* Reading a private playlist's tracks needs the
-                 playlist-read scopes; without them Spotify answers
-                 403 and the old code swallowed it, leaving the crate
-                 stuck on "No playable songs" while music played.
-                 Remember the block so the crate can say what's
-                 actually wrong (a one-time reconnect grants them). */
-              if (r.status === 403) state.crateBlocked = true;
-              return r.ok ? r.json() : null;
-            })
-            .then(function (j) {
-              state.crateLoading = false;
-              if (!j || !j.items) { renderCrate(); return; }
-              if (state.crateForContext !== state.contextUri) return;
-              var pool = [];
-              j.items.forEach(function (it) {
-                var t = it && it.track;
-                if (!t || !t.id || !t.uri) return;
-                pool.push({
-                  id: t.id,
-                  uri: t.uri,
-                  title: t.name || "",
-                  artist: t.artists ? t.artists.map(function (a) { return a.name; }).join(", ") : "",
-                  artists: t.artists ? t.artists.map(function (a) { return a.name || ""; }).filter(Boolean) : [],
-                  album: t.album ? (t.album.name || "") : "",
-                  albumId: t.album ? (t.album.id || "") : "",
-                  art: crateArt(t.album && t.album.images)
-                });
+          /* Read the WHOLE playlist, a page of 100 at a time.
+             The first version of this fetch asked for a single
+             page and stopped there, so on any playlist longer
+             than 100 tracks the crate only ever dealt from the
+             first hundred — the MILGRAM button found just the
+             two MILGRAM songs in that first page and never saw
+             the rest further down the list. Pages are followed
+             until Spotify says there are no more (capped at
+             1000 tracks so a huge playlist can't page forever);
+             a page that fails mid-way keeps whatever was already
+             gathered rather than throwing the pool away. */
+          var pool = [];
+          function addPageItems(items) {
+            (items || []).forEach(function (it) {
+              var t = it && it.track;
+              if (!t || !t.id || !t.uri) return;
+              pool.push({
+                id: t.id,
+                uri: t.uri,
+                title: t.name || "",
+                artist: t.artists ? t.artists.map(function (a) { return a.name; }).join(", ") : "",
+                artists: t.artists ? t.artists.map(function (a) { return a.name || ""; }).filter(Boolean) : [],
+                album: t.album ? (t.album.name || "") : "",
+                albumId: t.album ? (t.album.id || "") : "",
+                art: crateArt(t.album && t.album.images)
               });
+            });
+          }
+          function page(offset) {
+            return api("/playlists/" + encodeURIComponent(pid) + "/tracks?limit=100&offset=" + offset)
+              .then(function (r) {
+                /* Reading a private playlist's tracks needs the
+                   playlist-read scopes; without them Spotify answers
+                   403 and the old code swallowed it, leaving the crate
+                   stuck on "No playable songs" while music played.
+                   Remember the block so the crate can say what's
+                   actually wrong (a one-time reconnect grants them). */
+                if (r.status === 403) state.crateBlocked = true;
+                return r.ok ? r.json() : null;
+              })
+              .then(function (j) {
+                if (!j || !j.items) return;
+                addPageItems(j.items);
+                if (state.crateForContext !== state.contextUri) return;
+                if (j.next && offset + 100 < 1000) return page(offset + 100);
+              })
+              .catch(function () {});
+          }
+          page(0)
+            .then(function () {
+              state.crateLoading = false;
+              if (state.crateForContext !== state.contextUri) { renderCrate(); resolveMilgramPending(); return; }
+              if (!pool.length) { renderCrate(); resolveMilgramPending(); return; }
               state.cratePool = pool;
               dealCrate();
+              resolveMilgramPending();
             })
-            .catch(function () { state.crateLoading = false; renderCrate(); });
+            .catch(function () { state.crateLoading = false; renderCrate(); resolveMilgramPending(); });
         }
         /* What the crate deals from: the current playlist's own tracks
            when they could be read; until then (or for a playlist
@@ -2740,6 +2766,144 @@
           state.cratePicks = best || [];
           renderCrate();
           return true;
+        }
+        /* ============ the M deal's safety net ============
+           The plain deal above reads crateSourcePool(), which falls
+           back to the playback queue whenever the playlist pool is
+           empty — and the queue only holds a handful of upcoming
+           songs, so it may contain just two MILGRAM tracks. (The
+           screenshot that prompted this: the two cards dealt were
+           exactly the queue's two MILGRAM songs, one of them the
+           "Up next" track, while the playlist itself holds many
+           more.) The playlist pool is empty whenever its read has
+           not finished yet — it now pages through the whole list,
+           which takes a moment — or was blocked, or playback has
+           no playlist context at all (a song started from search
+           can play as a bare list of URIs). So an M tap works from
+           the playlist-grade pools first (the current playlist,
+           plus the "alson" playlist read in full below); if they
+           hold fewer than three MILGRAM songs it waits for the
+           playlist read to land, then digs through "alson" directly,
+           and only ever settles for the queue as a last resort. */
+        function milgramCandidates(includeQueue) {
+          var seen = {}, out = [];
+          function add(list) {
+            (list || []).forEach(function (t) {
+              if (!t || !t.id || seen[t.id]) return;
+              seen[t.id] = 1;
+              if (t.id !== state.trackId && isMilgramTrack(t)) out.push(t);
+            });
+          }
+          add(state.cratePool);
+          add(state.alsonPool);
+          if (includeQueue) add(state.queuePool);
+          return out;
+        }
+        function dealMilgramFrom(milPool) {
+          if (!milPool.length) return false;
+          var prevIds = state.cratePicks.map(function (p) { return p.id; }).join(",");
+          var best = null;
+          for (var attempt = 0; attempt < 6; attempt++) {
+            best = shuffledCopy(milPool).slice(0, Math.min(3, milPool.length));
+            if (milPool.length <= 3) break;
+            if (best.map(function (p) { return p.id; }).join(",") !== prevIds) break;
+          }
+          state.cratePicks = best || [];
+          renderCrate();
+          return true;
+        }
+        /* Read the "alson" playlist's tracks with full metadata —
+           fetchAlsonPlaylist only keeps ids and uris, which can't
+           be matched against "MILGRAM". Paged like the crate read,
+           cached for five minutes like the search path's copy.
+           done(ok) fires either way; ok just says whether a pool
+           is on hand afterwards. */
+        function fetchAlsonPool(done) {
+          done = done || function () {};
+          if (state.alsonPool.length && Date.now() - state.alsonPoolAt < 300000) { done(true); return; }
+          state.alsonPoolWaiters.push(done);
+          if (state.alsonPoolLoading) return;
+          state.alsonPoolLoading = true;
+          function finish(ok) {
+            state.alsonPoolLoading = false;
+            if (ok) state.alsonPoolAt = Date.now();
+            var waiters = state.alsonPoolWaiters;
+            state.alsonPoolWaiters = [];
+            waiters.forEach(function (fn) { fn(ok); });
+          }
+          fetchAlsonPlaylist(function () {
+            if (!state.alsonId) { finish(false); return; }
+            var pool = [];
+            function page(offset) {
+              return api("/playlists/" + encodeURIComponent(state.alsonId) + "/tracks?limit=100&offset=" + offset)
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (j) {
+                  if (!j || !j.items) return;
+                  j.items.forEach(function (it) {
+                    var t = it && it.track;
+                    if (!t || !t.id || !t.uri) return;
+                    pool.push({
+                      id: t.id,
+                      uri: t.uri,
+                      title: t.name || "",
+                      artist: t.artists ? t.artists.map(function (a) { return a.name; }).join(", ") : "",
+                      artists: t.artists ? t.artists.map(function (a) { return a.name || ""; }).filter(Boolean) : [],
+                      album: t.album ? (t.album.name || "") : "",
+                      albumId: t.album ? (t.album.id || "") : "",
+                      art: crateArt(t.album && t.album.images)
+                    });
+                  });
+                  if (j.next && offset + 100 < 1000) return page(offset + 100);
+                })
+                .catch(function () {});
+            }
+            page(0).then(function () {
+              if (pool.length) state.alsonPool = pool;
+              finish(pool.length > 0);
+            });
+          });
+        }
+        /* An M tap that arrived while the playlist read was still
+           in flight parks itself; maybeFetchCratePool calls this
+           the moment the read lands (or gives up), and the deal is
+           finished from the full pool instead of the queue. */
+        function resolveMilgramPending() {
+          if (!state.milgramPending) return;
+          state.milgramPending = false;
+          finishMilgramDeal();
+        }
+        function finishMilgramDeal() {
+          var mil = milgramCandidates(false);
+          if (mil.length >= 3) { dealMilgramFrom(mil); return; }
+          fetchAlsonPool(function () {
+            mil = milgramCandidates(false);
+            if (mil.length) { dealMilgramFrom(mil); return; }
+            mil = milgramCandidates(true);
+            if (mil.length) { dealMilgramFrom(mil); return; }
+            toast(state.crateBlocked
+              ? "Spotify won't hand over the playlist — reconnect once (Settings → Disconnect → Connect) so the crate can read it."
+              : "No MILGRAM songs found in the playlist.");
+          });
+        }
+        function dealCrateMilgramSmart() {
+          var mil = milgramCandidates(false);
+          if (mil.length >= 3) { dealMilgramFrom(mil); return; }
+          /* The playlist read may still be paging through the
+             list — park the tap and let resolveMilgramPending
+             finish the deal when it lands, rather than dealing
+             short from the queue right now. */
+          if (state.contextType === "playlist" && state.crateLoading) {
+            state.milgramPending = true;
+            toast("Reading the whole playlist — your MILGRAM three lands in a moment…");
+            return;
+          }
+          if (state.contextType === "playlist" && !state.cratePool.length && !state.crateBlocked) {
+            state.milgramPending = true;
+            maybeFetchCratePool();
+            if (state.crateLoading) { toast("Reading the whole playlist — your MILGRAM three lands in a moment…"); return; }
+            state.milgramPending = false;
+          }
+          finishMilgramDeal();
         }
         function renderCrate() {
           var box = $("#crateRecords");
@@ -2936,15 +3100,13 @@
         if (crateMilgramBtn) {
           crateMilgramBtn.addEventListener("click", function () {
             if (needConnection()) return;
-            if (!state.cratePool.length && !state.queuePool.length) {
-              maybeFetchCratePool();
-              if (state.contextType !== "playlist") toast("Play a playlist first — the crate deals from what's playing.");
-              else if (!state.crateLoading) toast("No songs to deal from this playlist yet.");
-              return;
-            }
-            if (!dealCrateMilgram()) {
-              toast("No MILGRAM songs in this playlist.");
-            }
+            /* Not the plain dealCrateMilgram: that deals from
+               whatever pool is on hand, queue included, and dealt
+               only two cards when the queue was all there was.
+               The smart deal waits for / fetches the full playlist
+               before settling, so a tap deals three MILGRAM cards
+               whenever the playlist holds three. */
+            dealCrateMilgramSmart();
           });
         }
 
