@@ -2641,12 +2641,16 @@
            MILGRAM songs are the exception: they always get a
            pattern, because that plain roll left a run of fifteen
            MILGRAM songs in a row without one special design.
-           A patterned pressing uses two distinct colours picked
-           from the art — the most prominent colour family and
-           the prominent family furthest from it in hue — lifted
-           into a vinyl-friendly range, with a guaranteed hue or
-           lightness separation so the pair can never wash out
-           into one colour on the record. */
+           A patterned pressing uses two colours picked from the
+           art — the most prominent colour family and the
+           prominent family furthest from it in hue — lifted into
+           a vinyl-friendly range. Both hues ALWAYS come from the
+           art: a hue is never invented. When the art offers only
+           one usable family (or two too close to tell apart),
+           the second tone is a deeper or lighter shade of a real
+           art colour, separated by lightness instead — so the
+           pair can never wash out into one colour, and can never
+           show a colour the cover doesn't have. */
         var lastColorArt = "__none__";
         function shadeStr(r, g, b, f) {
           return "rgb(" + Math.round(r * f) + "," + Math.round(g * f) + "," + Math.round(b * f) + ")";
@@ -2807,25 +2811,38 @@
                 var gap = hueGap(rgbToHsl(cr, cg, cb).h, hue1);
                 if (gap > bestGap) { bestGap = gap; c2 = { r: cr, g: cg, b: cb }; }
               }
-              if (bestGap < 30) c2 = null; /* no genuinely different family in the art */
+              /* Even when nothing in the art is genuinely far in
+                 hue from the first family, c2 stays the closest
+                 REAL family rather than being discarded: the pair
+                 below separates close hues by lightness, which
+                 keeps both tones honest to the cover. */
               var v1 = vinylColourHsl(c1.r, c1.g, c1.b);
               var col1 = hslStr(v1.h, v1.s, v1.l);
               var col2;
               if (c2) {
                 var v2 = vinylColourHsl(c2.r, c2.g, c2.b);
                 /* Guarantee the lifted pair still reads as two
-                   colours: hues close AND lightness close would
-                   wash together, so swing the second hue away. */
-                if (hueGap(v2.h, v1.h) < 35 && Math.abs(v2.l - v1.l) < 0.18) v2.h += 120;
+                   colours — by lightness, never by inventing a
+                   hue. Hues close AND lightness close would wash
+                   together, so pull the second tone's lightness
+                   well away from the first, keeping its own real
+                   hue. (An earlier build swung the hue 120° here
+                   instead; on a one-family cover like Tear Drop's
+                   pink that is exactly where the green that
+                   appears nowhere in the art came from.) */
+                if (hueGap(v2.h, v1.h) < 35 && Math.abs(v2.l - v1.l) < 0.18) {
+                  v2.l = v1.l > 0.43 ? Math.max(0.24, v1.l - 0.24) : Math.min(0.62, v1.l + 0.24);
+                }
                 col2 = hslStr(v2.h, v2.s, v2.l);
               } else {
-                /* Only one colour family in the art: derive the
-                   second by turning the hue well away and shifting
-                   lightness, so the pattern still shows two
-                   clearly different colours. */
-                col2 = hslStr(v1.h + 120, v1.s, v1.l > 0.43 ? v1.l - 0.15 : v1.l + 0.15);
+                /* Only one colour family in the art: the second
+                   tone is a shade of that same colour — lightness
+                   shifted well away, hue untouched — so the
+                   pattern still shows two tones and both are
+                   colours the cover actually has. */
+                col2 = hslStr(v1.h, v1.s, v1.l > 0.43 ? Math.max(0.24, v1.l - 0.24) : Math.min(0.62, v1.l + 0.24));
               }
-              if (col1 === col2) col2 = hslStr(v1.h + 120, 0.6, 0.42);
+              if (col1 === col2) col2 = hslStr(v1.h, v1.s, v1.l > 0.43 ? 0.28 : 0.58);
               vinylEl.style.setProperty("--vinyl-1", col1);
               vinylEl.style.setProperty("--vinyl-2", col2);
               vinylEl.style.setProperty("--vinyl-angle", pick.angle + "deg");
