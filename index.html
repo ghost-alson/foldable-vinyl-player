@@ -504,6 +504,37 @@
       }
       .vinyl.spinning .disc { animation-play-state: running; }
       .vinyl.scrubbing .disc { animation-play-state: paused; }
+      /* Patterned pressings: most songs stay plain (the default
+         above); about one in four gets one of four two-colour
+         designs in the art's colours — half & half, rings,
+         diagonal split, sunburst — chosen deterministically per
+         song in applyArtColor. A fine groove overlay and the
+         usual sheen sit over the pattern so it still reads as a
+         record. No splatter, no swirl. */
+      .disc[data-design="half"] {
+        background:
+          radial-gradient(circle at 34% 30%, rgba(255,255,255,0.13), transparent 46%),
+          repeating-radial-gradient(circle, rgba(0,0,0,0.16) 0 1px, transparent 1px 4px),
+          linear-gradient(90deg, var(--vinyl-1, #0b0b0b) 0 50%, var(--vinyl-2, #181818) 50% 100%);
+      }
+      .disc[data-design="diag"] {
+        background:
+          radial-gradient(circle at 34% 30%, rgba(255,255,255,0.13), transparent 46%),
+          repeating-radial-gradient(circle, rgba(0,0,0,0.16) 0 1px, transparent 1px 4px),
+          linear-gradient(45deg, var(--vinyl-1, #0b0b0b) 0 50%, var(--vinyl-2, #181818) 50% 100%);
+      }
+      .disc[data-design="rings"] {
+        background:
+          radial-gradient(circle at 34% 30%, rgba(255,255,255,0.13), transparent 46%),
+          repeating-radial-gradient(circle, rgba(0,0,0,0.16) 0 1px, transparent 1px 4px),
+          repeating-radial-gradient(circle, var(--vinyl-1, #0b0b0b) 0 26px, var(--vinyl-2, #181818) 26px 52px);
+      }
+      .disc[data-design="sunburst"] {
+        background:
+          radial-gradient(circle at 34% 30%, rgba(255,255,255,0.13), transparent 46%),
+          repeating-radial-gradient(circle, rgba(0,0,0,0.16) 0 1px, transparent 1px 4px),
+          repeating-conic-gradient(from var(--vinyl-angle, 0deg), var(--vinyl-1, #0b0b0b) 0deg 18deg, var(--vinyl-2, #181818) 18deg 36deg);
+      }
       @keyframes spin { to { transform: rotate(360deg); } }
       @media (prefers-reduced-motion: reduce) { .disc { animation: none; } }
       .label {
@@ -1053,7 +1084,7 @@
             <div class="platter">
               <div class="glow" id="glow" aria-hidden="true"></div>
               <div class="vinyl" id="vinyl" role="button" aria-label="Play or pause, or drag the record to scrub" tabindex="0">
-                <div class="disc" id="disc">
+                <div class="disc" id="disc" data-design="plain">
                   <div class="label">
                     <img id="labelArt" alt="" style="display:none;" />
                     <svg class="note-ic" id="labelNote" viewBox="0 0 24 24" fill="currentColor"><path d="M9 18.5a3.5 3.5 0 1 1-2-3.16V5.6c0-.4.27-.76.65-.87l10-2.5A1 1 0 0 1 19 3.2v11.3a3.5 3.5 0 1 1-2-3.16V6.07l-8 2v10.43z"/></svg>
@@ -2373,47 +2404,151 @@
            weighted toward the colourful ones, and darken the result
            into the two groove shades. Near-grey art (or art that
            can't be read) leaves the record classic black, and the
-           under-vinyl glow takes the same colour family. */
+           under-vinyl glow takes the same colour family.
+           Patterned pressings: a deterministic hash of the track
+           id rolls the design, so the same song always gets the
+           same pressing and different songs differ. 75% of songs
+           stay plain (the tint above); 25% get a pattern, split
+           equally (~6.25% each) between half & half, rings,
+           diagonal split and sunburst — never splatter or swirl.
+           A patterned pressing uses two distinct colours picked
+           from the art (the two most prominent, well-separated
+           colour families), lifted into a vinyl-friendly range
+           so both stay vivid and distinguishable. */
         var lastColorArt = "__none__";
         function shadeStr(r, g, b, f) {
           return "rgb(" + Math.round(r * f) + "," + Math.round(g * f) + "," + Math.round(b * f) + ")";
         }
+        function hashStr(s) {
+          var h = 5381;
+          for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+          /* final mix so similar ids scatter across the low bits */
+          h ^= h >>> 13; h = (h * 0x5bd1e995) >>> 0; h ^= h >>> 15;
+          return h >>> 0;
+        }
+        function designForTrack(id) {
+          if (!id) return { design: "plain", angle: 0 };
+          var roll = hashStr("vinyl:" + id) % 16;
+          if (roll >= 4) return { design: "plain", angle: 0 };
+          var names = ["half", "rings", "diag", "sunburst"];
+          return { design: names[roll], angle: hashStr("angle:" + id) % 36 };
+        }
+        function rgbToHsl(r, g, b) {
+          r /= 255; g /= 255; b /= 255;
+          var mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, h = 0, s = 0;
+          if (mx !== mn) {
+            var d = mx - mn;
+            s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+            if (mx === r) h = (g - b) / d + (g < b ? 6 : 0);
+            else if (mx === g) h = (b - r) / d + 2;
+            else h = (r - g) / d + 4;
+            h *= 60;
+          }
+          return { h: h, s: s, l: l };
+        }
+        function hslStr(h, s, l) {
+          h = ((h % 360) + 360) % 360;
+          s = Math.max(0, Math.min(1, s)); l = Math.max(0, Math.min(1, l));
+          var c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2;
+          var rr = 0, gg = 0, bb = 0;
+          if (h < 60) { rr = c; gg = x; } else if (h < 120) { rr = x; gg = c; }
+          else if (h < 180) { gg = c; bb = x; } else if (h < 240) { gg = x; bb = c; }
+          else if (h < 300) { rr = x; bb = c; } else { rr = c; bb = x; }
+          return "rgb(" + Math.round((rr + m) * 255) + "," + Math.round((gg + m) * 255) + "," + Math.round((bb + m) * 255) + ")";
+        }
+        /* Lift a raw art colour into a range that reads as a
+           coloured pressing: saturated enough to tell apart,
+           mid-light so neither colour drowns the grooves. */
+        function vinylColourStr(r, g, b) {
+          var hsl = rgbToHsl(r, g, b);
+          var s = Math.max(0.38, Math.min(0.85, hsl.s));
+          var l = Math.max(0.32, Math.min(0.55, hsl.l));
+          return hslStr(hsl.h, s, l);
+        }
         function resetVinylColor() {
           vinylEl.style.removeProperty("--vinyl-1");
           vinylEl.style.removeProperty("--vinyl-2");
+          vinylEl.style.removeProperty("--vinyl-angle");
+          var discEl = $("#disc");
+          if (discEl) discEl.setAttribute("data-design", "plain");
           var gl = $("#glow");
           if (gl) gl.style.removeProperty("--glow-c");
         }
         function applyArtColor(url) {
-          if (url === lastColorArt) return;
-          lastColorArt = url;
+          /* Keyed by track as well as art: two songs can share one
+             album cover but each rolls its own pressing. */
+          var key = (state.trackId || "") + "|" + (url || "");
+          if (key === lastColorArt) return;
+          lastColorArt = key;
           if (!url) { resetVinylColor(); return; }
+          var forTrack = state.trackId;
           var img = new Image();
           img.crossOrigin = "anonymous";
           img.onload = function () {
+            if (state.trackId !== forTrack) return;
             try {
               var c = document.createElement("canvas");
-              c.width = 20; c.height = 20;
+              c.width = 32; c.height = 32;
               var ctx = c.getContext("2d");
-              ctx.drawImage(img, 0, 0, 20, 20);
-              var data = ctx.getImageData(0, 0, 20, 20).data;
+              ctx.drawImage(img, 0, 0, 32, 32);
+              var data = ctx.getImageData(0, 0, 32, 32).data;
               var r = 0, g = 0, b = 0, w = 0, i;
+              var buckets = {}, bucketList = [];
               for (i = 0; i < data.length; i += 4) {
                 var rr = data[i], gg = data[i + 1], bb = data[i + 2];
                 var mx = Math.max(rr, gg, bb), mn = Math.min(rr, gg, bb);
                 var sat = mx === 0 ? 0 : (mx - mn) / mx;
                 var weight = 0.25 + sat;
                 r += rr * weight; g += gg * weight; b += bb * weight; w += weight;
+                if (sat < 0.08 || mx < 18 || mx > 245) continue;
+                var bk = (rr >> 4) + "," + (gg >> 4) + "," + (bb >> 4);
+                var ent = buckets[bk];
+                if (!ent) { ent = buckets[bk] = { r: 0, g: 0, b: 0, w: 0 }; bucketList.push(ent); }
+                ent.r += rr * weight; ent.g += gg * weight; ent.b += bb * weight; ent.w += weight;
               }
               if (!w) { resetVinylColor(); return; }
               r /= w; g /= w; b /= w;
               var mx2 = Math.max(r, g, b), mn2 = Math.min(r, g, b);
               var sat2 = mx2 === 0 ? 0 : (mx2 - mn2) / mx2;
               if (sat2 < 0.07) { resetVinylColor(); return; }
-              vinylEl.style.setProperty("--vinyl-1", shadeStr(r, g, b, 0.30));
-              vinylEl.style.setProperty("--vinyl-2", shadeStr(r, g, b, 0.48));
               var gl = $("#glow");
               if (gl) gl.style.setProperty("--glow-c", "rgba(" + Math.round(r) + "," + Math.round(g) + "," + Math.round(b) + ",0.55)");
+              var pick = designForTrack(forTrack);
+              var discEl = $("#disc");
+              if (pick.design === "plain" || bucketList.length < 1) {
+                vinylEl.style.setProperty("--vinyl-1", shadeStr(r, g, b, 0.30));
+                vinylEl.style.setProperty("--vinyl-2", shadeStr(r, g, b, 0.48));
+                vinylEl.style.removeProperty("--vinyl-angle");
+                if (discEl) discEl.setAttribute("data-design", "plain");
+                return;
+              }
+              bucketList.sort(function (a2, b2) { return b2.w - a2.w; });
+              var top = bucketList[0];
+              var c1 = { r: top.r / top.w, g: top.g / top.w, b: top.b / top.w };
+              var c2 = null, j;
+              for (j = 1; j < bucketList.length; j++) {
+                var cand = bucketList[j];
+                var cr = cand.r / cand.w, cg = cand.g / cand.w, cb = cand.b / cand.w;
+                var dist = Math.sqrt((cr - c1.r) * (cr - c1.r) + (cg - c1.g) * (cg - c1.g) + (cb - c1.b) * (cb - c1.b));
+                if (dist > 70) { c2 = { r: cr, g: cg, b: cb }; break; }
+              }
+              var col1 = vinylColourStr(c1.r, c1.g, c1.b);
+              var col2;
+              if (c2) col2 = vinylColourStr(c2.r, c2.g, c2.b);
+              else {
+                /* Only one colour family in the art: derive the
+                   second by turning the hue and shifting lightness,
+                   so the pattern still shows two colours. */
+                var hsl1 = rgbToHsl(c1.r, c1.g, c1.b);
+                var s1 = Math.max(0.38, Math.min(0.85, hsl1.s));
+                var l1 = Math.max(0.32, Math.min(0.55, hsl1.l));
+                col2 = hslStr(hsl1.h + 55, s1, l1 > 0.43 ? l1 - 0.13 : l1 + 0.13);
+              }
+              if (col1 === col2) col2 = hslStr(rgbToHsl(c1.r, c1.g, c1.b).h + 55, 0.6, 0.42);
+              vinylEl.style.setProperty("--vinyl-1", col1);
+              vinylEl.style.setProperty("--vinyl-2", col2);
+              vinylEl.style.setProperty("--vinyl-angle", pick.angle + "deg");
+              if (discEl) discEl.setAttribute("data-design", pick.design);
             } catch (e) { resetVinylColor(); }
           };
           img.onerror = function () { resetVinylColor(); };
