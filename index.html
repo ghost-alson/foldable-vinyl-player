@@ -550,16 +550,17 @@
       .deck.playing .power-dot i { background: var(--danger); box-shadow: 0 0 8px var(--danger), inset 0 1px 2px rgba(0,0,0,0.4); }
       /* Tempo readout: a true 7-segment LED inset into the wood,
          sitting in the knobs row beside the volume and seek knobs.
-         Its box is exactly the knob's height (66px, 58px on narrow
-         screens) and it tops-aligns with the knob in the row, so
-         the readout's vertical middle is the knob's vertical
-         middle — the labels under the knobs don't pull it down.
+         Its box is a touch shorter than the knob (52px against the
+         knob's 66px, 46px against 58px on narrow screens) and is
+         offset down by half the difference, so the readout's
+         vertical middle still sits on the knob's vertical middle
+         — the labels under the knobs don't pull it down.
          Each digit is drawn from seven individual segments (see
          renderBpm): lit segments glow bright red, unlit segments
          stay faintly visible like a real LED module. */
       .bpm-display {
         flex: 0 0 auto; align-self: flex-start;
-        height: 66px;
+        height: 52px; margin-top: 7px;
         display: flex; align-items: center; gap: 6px;
         padding: 0 8px; border-radius: 5px;
         background: linear-gradient(180deg, #241008, #170806);
@@ -575,10 +576,10 @@
       }
       .bpm-digits {
         display: inline-flex; align-items: center; justify-content: flex-end; gap: 3px;
-        min-width: 45px; line-height: 0;
+        min-width: 39px; line-height: 0;
       }
       .seg-digit {
-        width: 13px; height: 24px; display: block; overflow: visible; flex: 0 0 auto;
+        width: 11px; height: 20px; display: block; overflow: visible; flex: 0 0 auto;
         transform: skewX(-4deg);
       }
       .seg-digit polygon { fill: rgba(255, 64, 32, 0.10); }
@@ -745,9 +746,10 @@
         .knobs-row { gap: 8px; justify-content: space-between; padding-top: 2px; }
         .controls-top { gap: 8px; }
         .knob { width: 58px; height: 58px; }
-        /* Keep the LED box the same height as the smaller knob
-           here, so their vertical middles stay aligned. */
-        .bpm-display { height: 58px; }
+        /* The LED box stays a touch shorter than the smaller knob
+           here too, offset by half the difference so their
+           vertical middles stay aligned. */
+        .bpm-display { height: 46px; margin-top: 6px; }
       }
       .device-name {
         font-size: 11px; color: var(--wood-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
