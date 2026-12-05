@@ -633,27 +633,30 @@
         box-shadow: 0 0 0 2px rgba(0,0,0,0.4);
       }
       /* The tonearm's angle is driven from playback progress by
-         renderTonearm(): parked at -7deg with the needle resting
-         off the record's east edge, dropped at 3.4deg on the outer
+         renderTonearm(): parked at -9deg with the needle resting
+         off the record's east edge, dropped at 0.4deg on the outer
          groove when a song starts, then travelling inward to
-         29.5deg at the inner groove as the song plays — outside
+         28.6deg at the inner groove as the song plays — outside
          in, like a real turntable. A short linear transition
          smooths the 250ms progress updates into one continuous
          travel.
-         The pivot is mounted on the plinth, not on the record:
-         its centre sits at (190, 18) in the 200-unit viewBox —
-         121.8 units from the spindle, beyond even the platter
-         recess carved into the wood — so the whole mounting
-         plate (r 19, closest point 102.8) clears the vinyl's
-         edge (r 100) and sits on the wood to the record's
-         north-east, with the arm reaching in over the grooves.
+         The pivot is mounted on the halo around the record —
+         the platter recess carved into the wood (.platter::before,
+         the ring between the vinyl's edge at r 100 and the
+         recess's edge at r 115): its centre sits at (184, 24) in
+         the 200-unit viewBox, 113.3 units from the spindle, so
+         the mounting plate (r 14, inner edge at 99.3) sits in
+         that ring to the record's north-east, anchored to the
+         platter instead of floating out on the bare wood, and
+         not on the record itself. The arm (126 long from the
+         pivot) reaches in over the grooves from there.
          overflow: visible lets the mount, the counterweight
          stub behind the pivot and the parked headshell draw out
-         over that wood, past the platter box's own edges. */
+         past the platter box's own edges. */
       .tonearm {
         position: absolute; inset: 0; pointer-events: none; overflow: visible;
-        transform-origin: 95% 9%;
-        transform: rotate(-7deg);
+        transform-origin: 92% 12%;
+        transform: rotate(-9deg);
         transition: transform .35s linear;
         filter: drop-shadow(0 3px 3px rgba(20, 10, 1, 0.35));
       }
@@ -662,7 +665,7 @@
       .tonearm .tube { stroke: #8d8574; stroke-width: 5; stroke-linecap: round; }
       .tonearm .weight { fill: #3a352c; stroke: rgba(30, 16, 2, 0.55); }
       .tonearm .shell { fill: var(--brass); }
-      /* The arm rest post is fixed to the plinth east of the
+      /* The arm rest post is fixed to the deck east of the
          record (it must not swing with the arm): a small post the
          tube parks against, drawn in the same viewBox so it lines
          up with the parked arm at any platter size. */
@@ -1226,17 +1229,17 @@
                 </div>
               </div>
               <svg class="armrest" viewBox="0 0 200 200" aria-hidden="true">
-                <circle class="post" cx="208" cy="124" r="4.5" stroke-width="1.5" />
-                <circle class="post-top" cx="208" cy="124" r="1.8" />
+                <circle class="post" cx="205" cy="123" r="4.5" stroke-width="1.5" />
+                <circle class="post-top" cx="205" cy="123" r="1.8" />
               </svg>
               <svg class="tonearm" viewBox="0 0 200 200" aria-hidden="true">
-                <circle class="mount" cx="190" cy="18" r="19" stroke-width="2" />
-                <circle class="base" cx="190" cy="18" r="13.5" stroke-width="2" />
-                <line class="tube" x1="190" y1="18" x2="190" y2="6" />
-                <circle class="weight" cx="190" cy="5" r="6" stroke-width="1.5" />
-                <line class="tube" x1="190" y1="18" x2="190" y2="158" />
-                <circle cx="190" cy="18" r="5" fill="#8d8574" />
-                <rect class="shell" x="177" y="152" width="26" height="11" rx="3" transform="rotate(-12 190 157)" />
+                <circle class="mount" cx="184" cy="24" r="14" stroke-width="2" />
+                <circle class="base" cx="184" cy="24" r="10" stroke-width="2" />
+                <line class="tube" x1="184" y1="24" x2="184" y2="13" />
+                <circle class="weight" cx="184" cy="12" r="5.5" stroke-width="1.5" />
+                <line class="tube" x1="184" y1="24" x2="184" y2="150" />
+                <circle cx="184" cy="24" r="5" fill="#8d8574" />
+                <rect class="shell" x="171" y="144" width="26" height="11" rx="3" transform="rotate(-12 184 150)" />
               </svg>
             </div>
             <div class="power-dot"><i></i>POWER</div>
@@ -2135,15 +2138,16 @@
           $("#playIcon").style.display = state.playing ? "none" : "block";
           $("#pauseIcon").style.display = state.playing ? "block" : "none";
         }
-        /* Tonearm, outside in: the pivot is mounted on the plinth
-           north-east of the platter (see .tonearm), and the arm is
-           drawn pointing straight down from it, so the CSS angle is
-           the swing from that downward rest line. With no song
-           loaded the arm parks at -7deg, needle clear of the record
-           over by the arm rest post. With a song loaded the needle
-           sits in the groove at the song's position — 3.4deg puts
-           the cartridge on the outer edge (start of the song),
-           29.5deg at the inner groove just outside the label (end
+        /* Tonearm, outside in: the pivot is mounted on the halo
+           (the platter recess ring) north-east of the record (see
+           .tonearm), and the arm is drawn pointing straight down
+           from it, so the CSS angle is the swing from that
+           downward rest line. With no song loaded the arm parks
+           at -9deg, needle clear of the record over by the arm
+           rest post. With a song loaded the needle sits in the
+           groove at the song's position — 0.4deg puts the
+           cartridge on the outer edge (start of the song),
+           28.6deg at the inner groove just outside the label (end
            of the song) — so it tracks inward as the song plays,
            follows a scrub while one is in progress, stays put when
            paused, and swings back out to the edge when the next
@@ -2151,11 +2155,11 @@
         function renderTonearm() {
           var arm = document.querySelector(".tonearm");
           if (!arm) return;
-          var deg = -7;
+          var deg = -9;
           if (state.trackId && state.duration) {
             var p = seekScrubbing ? (seekScrubPct / 100) * state.duration : nowProgress();
             var f = Math.max(0, Math.min(1, p / state.duration));
-            deg = 3.4 + f * 26.1;
+            deg = 0.4 + f * 28.2;
           }
           arm.style.transform = "rotate(" + deg.toFixed(2) + "deg)";
         }
