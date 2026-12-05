@@ -259,6 +259,14 @@
         border: 1px solid var(--line); border-radius: 999px; padding: 5px 10px; color: var(--muted);
         white-space: nowrap;
       }
+      /* Top-bar clock: the device's local time as quiet mono digits
+         in the same voice as the badge, just left of the search
+         button — small enough to never crowd the bar. */
+      .clock {
+        font-family: "IBM Plex Mono", monospace; font-size: 12.5px; letter-spacing: 0.04em;
+        color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums;
+        flex: 0 0 auto;
+      }
       .iconbtn {
         width: 40px; height: 40px; min-height: 40px; border-radius: 50%;
         border: 1px solid var(--line); background: transparent; color: var(--ink);
@@ -523,25 +531,15 @@
          carried to the turntable. It is a throwaway element, created
          on drag start and removed on drop, sized in JS to match the
          big vinyl on the platter exactly; the 96px here is only a
-         fallback if that measurement is unavailable. */
+         fallback if that measurement is unavailable. Inside it sits
+         a real .disc (with .label and .spindle), built and painted
+         exactly like the record on the platter — the dragged song's
+         own art colours and design, worked out by computeArtLook —
+         so the record on the finger is the pressing that lands on
+         the turntable, never a plain black disc. */
       .drag-vinyl {
         position: fixed; z-index: 95; width: 96px; height: 96px; border-radius: 50%;
         transform: translate(-50%, -50%); pointer-events: none;
-        background:
-          radial-gradient(circle at 34% 30%, rgba(255,255,255,0.14), transparent 46%),
-          repeating-radial-gradient(circle, #0b0b0b 0 2px, #1a1a1a 2px 4px);
-        box-shadow: 0 16px 34px rgba(0,0,0,0.55), inset 0 0 0 1px #000, inset 0 0 12px rgba(0,0,0,0.75);
-      }
-      .drag-vinyl img {
-        position: absolute; left: 50%; top: 50%; width: 44%; height: 44%;
-        transform: translate(-50%, -50%); border-radius: 50%; object-fit: cover; display: block;
-        box-shadow: 0 0 0 1px rgba(0,0,0,0.4);
-      }
-      .drag-vinyl .mini-hole {
-        position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; border-radius: 50%;
-        transform: translate(-50%, -50%);
-        background: radial-gradient(circle at 35% 30%, #fff8e6, var(--brass) 60%, #6d5518);
-        box-shadow: 0 0 0 1px rgba(0,0,0,0.45);
       }
       .platter-wrap.drop-hover .platter { outline: 2px solid var(--brass-bright); outline-offset: 10px; border-radius: 50%; }
       /* shallow circular recess the platter sits in, carved into the wood */
@@ -1179,6 +1177,7 @@
           </div>
           <div class="spacer"></div>
           <span class="badge" id="postureBadge">FLEX · 50/50</span>
+          <span class="clock" id="clock" role="timer" aria-label="Current time"></span>
           <button class="iconbtn" id="searchBtn" aria-label="Search Spotify">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
           </button>
@@ -2814,6 +2813,132 @@
           var gl = $("#glow");
           if (gl) gl.style.removeProperty("--glow-c");
         }
+        /* Sample a loaded cover image into the pressing the
+           turntable gives that song: the glow tint, the two groove
+           shades (or the pattern's two colours), the rolled design
+           and its angle. Returns null when the art can't be read
+           or is too near-grey to tint from — the record then stays
+           classic black. Shared by the platter (applyArtColor) and
+           the crate's carried vinyl, so the disc on the finger is
+           the same pressing that lands on the turntable. */
+        function computeArtLook(img, trackId, milgram) {
+          try {
+            var c = document.createElement("canvas");
+            c.width = 32; c.height = 32;
+            var ctx = c.getContext("2d");
+            ctx.drawImage(img, 0, 0, 32, 32);
+            var data = ctx.getImageData(0, 0, 32, 32).data;
+            var r = 0, g = 0, b = 0, w = 0, i;
+            var buckets = {}, bucketList = [];
+            for (i = 0; i < data.length; i += 4) {
+              var rr = data[i], gg = data[i + 1], bb = data[i + 2];
+              var mx = Math.max(rr, gg, bb), mn = Math.min(rr, gg, bb);
+              var sat = mx === 0 ? 0 : (mx - mn) / mx;
+              var weight = 0.25 + sat;
+              r += rr * weight; g += gg * weight; b += bb * weight; w += weight;
+              if (sat < 0.08 || mx < 18 || mx > 245) continue;
+              var bk = (rr >> 4) + "," + (gg >> 4) + "," + (bb >> 4);
+              var ent = buckets[bk];
+              if (!ent) { ent = buckets[bk] = { r: 0, g: 0, b: 0, w: 0 }; bucketList.push(ent); }
+              ent.r += rr * weight; ent.g += gg * weight; ent.b += bb * weight; ent.w += weight;
+            }
+            if (!w) return null;
+            r /= w; g /= w; b /= w;
+            var mx2 = Math.max(r, g, b), mn2 = Math.min(r, g, b);
+            var sat2 = mx2 === 0 ? 0 : (mx2 - mn2) / mx2;
+            if (sat2 < 0.07) return null;
+            var look = {
+              glow: "rgba(" + Math.round(r) + "," + Math.round(g) + "," + Math.round(b) + ",0.55)",
+              c1: null, c2: null, angle: null, design: "plain"
+            };
+            var pick = designForTrack(trackId, milgram);
+            if (pick.design === "plain" || bucketList.length < 1) {
+              look.c1 = shadeStr(r, g, b, 0.30);
+              look.c2 = shadeStr(r, g, b, 0.48);
+              return look;
+            }
+            bucketList.sort(function (a2, b2) { return b2.w - a2.w; });
+            var top = bucketList[0];
+            var c1 = { r: top.r / top.w, g: top.g / top.w, b: top.b / top.w };
+            /* The second colour is the prominent family FURTHEST
+               in hue from the first, not merely the first bucket
+               far enough away in RGB: two shades of one family
+               pass an RGB-distance test yet read as a single
+               colour on the record — that is how The Appare
+               March's rings (two near-identical blues) came out
+               invisible. Buckets under an eighth of the top
+               family's weight don't count, so a stray fleck of
+               an opposite hue can't win over a real family. */
+            var hue1 = rgbToHsl(c1.r, c1.g, c1.b).h;
+            var c2 = null, bestGap = -1, j;
+            for (j = 1; j < bucketList.length; j++) {
+              var cand = bucketList[j];
+              if (cand.w < top.w * 0.12) continue;
+              var cr = cand.r / cand.w, cg = cand.g / cand.w, cb = cand.b / cand.w;
+              var dist = Math.sqrt((cr - c1.r) * (cr - c1.r) + (cg - c1.g) * (cg - c1.g) + (cb - c1.b) * (cb - c1.b));
+              if (dist <= 70) continue;
+              var gap = hueGap(rgbToHsl(cr, cg, cb).h, hue1);
+              if (gap > bestGap) { bestGap = gap; c2 = { r: cr, g: cg, b: cb }; }
+            }
+            /* Even when nothing in the art is genuinely far in
+               hue from the first family, c2 stays the closest
+               REAL family rather than being discarded: the pair
+               below separates close hues by lightness, which
+               keeps both tones honest to the cover. */
+            var v1 = vinylColourHsl(c1.r, c1.g, c1.b);
+            var col1 = hslStr(v1.h, v1.s, v1.l);
+            var col2;
+            if (c2) {
+              var v2 = vinylColourHsl(c2.r, c2.g, c2.b);
+              /* Guarantee the lifted pair still reads as two
+                 colours — by lightness, never by inventing a
+                 hue. Hues close AND lightness close would wash
+                 together, so pull the second tone's lightness
+                 well away from the first, keeping its own real
+                 hue. (An earlier build swung the hue 120° here
+                 instead; on a one-family cover like Tear Drop's
+                 pink that is exactly where the green that
+                 appears nowhere in the art came from.) */
+              if (hueGap(v2.h, v1.h) < 35 && Math.abs(v2.l - v1.l) < 0.18) {
+                v2.l = v1.l > 0.43 ? Math.max(0.24, v1.l - 0.24) : Math.min(0.62, v1.l + 0.24);
+              }
+              col2 = hslStr(v2.h, v2.s, v2.l);
+            } else {
+              /* Only one colour family in the art: the second
+                 tone is a shade of that same colour — lightness
+                 shifted well away, hue untouched — so the
+                 pattern still shows two tones and both are
+                 colours the cover actually has. */
+              col2 = hslStr(v1.h, v1.s, v1.l > 0.43 ? Math.max(0.24, v1.l - 0.24) : Math.min(0.62, v1.l + 0.24));
+            }
+            if (col1 === col2) col2 = hslStr(v1.h, v1.s, v1.l > 0.43 ? 0.28 : 0.58);
+            look.c1 = col1;
+            look.c2 = col2;
+            look.angle = pick.angle;
+            look.design = pick.design;
+            return look;
+          } catch (e) { return null; }
+        }
+        /* Paint an element as a pressing from a sampled look: the
+           --vinyl-* custom properties the .disc backgrounds read,
+           plus the design attribute on the disc itself. A null look
+           clears back to the classic black pressing. Used for the
+           platter's record and for the crate's carried vinyl alike. */
+        function paintVinylEl(el, discEl, look) {
+          if (!el) return;
+          if (!look) {
+            el.style.removeProperty("--vinyl-1");
+            el.style.removeProperty("--vinyl-2");
+            el.style.removeProperty("--vinyl-angle");
+            if (discEl) discEl.setAttribute("data-design", "plain");
+            return;
+          }
+          el.style.setProperty("--vinyl-1", look.c1);
+          el.style.setProperty("--vinyl-2", look.c2);
+          if (look.angle === null || look.angle === undefined) el.style.removeProperty("--vinyl-angle");
+          else el.style.setProperty("--vinyl-angle", look.angle + "deg");
+          if (discEl) discEl.setAttribute("data-design", look.design);
+        }
         function applyArtColor(url) {
           /* Keyed by track as well as art: two songs can share one
              album cover but each rolls its own pressing. */
@@ -2826,102 +2951,11 @@
           img.crossOrigin = "anonymous";
           img.onload = function () {
             if (state.trackId !== forTrack) return;
-            try {
-              var c = document.createElement("canvas");
-              c.width = 32; c.height = 32;
-              var ctx = c.getContext("2d");
-              ctx.drawImage(img, 0, 0, 32, 32);
-              var data = ctx.getImageData(0, 0, 32, 32).data;
-              var r = 0, g = 0, b = 0, w = 0, i;
-              var buckets = {}, bucketList = [];
-              for (i = 0; i < data.length; i += 4) {
-                var rr = data[i], gg = data[i + 1], bb = data[i + 2];
-                var mx = Math.max(rr, gg, bb), mn = Math.min(rr, gg, bb);
-                var sat = mx === 0 ? 0 : (mx - mn) / mx;
-                var weight = 0.25 + sat;
-                r += rr * weight; g += gg * weight; b += bb * weight; w += weight;
-                if (sat < 0.08 || mx < 18 || mx > 245) continue;
-                var bk = (rr >> 4) + "," + (gg >> 4) + "," + (bb >> 4);
-                var ent = buckets[bk];
-                if (!ent) { ent = buckets[bk] = { r: 0, g: 0, b: 0, w: 0 }; bucketList.push(ent); }
-                ent.r += rr * weight; ent.g += gg * weight; ent.b += bb * weight; ent.w += weight;
-              }
-              if (!w) { resetVinylColor(); return; }
-              r /= w; g /= w; b /= w;
-              var mx2 = Math.max(r, g, b), mn2 = Math.min(r, g, b);
-              var sat2 = mx2 === 0 ? 0 : (mx2 - mn2) / mx2;
-              if (sat2 < 0.07) { resetVinylColor(); return; }
-              var gl = $("#glow");
-              if (gl) gl.style.setProperty("--glow-c", "rgba(" + Math.round(r) + "," + Math.round(g) + "," + Math.round(b) + ",0.55)");
-              var pick = designForTrack(forTrack, currentIsMilgram());
-              var discEl = $("#disc");
-              if (pick.design === "plain" || bucketList.length < 1) {
-                vinylEl.style.setProperty("--vinyl-1", shadeStr(r, g, b, 0.30));
-                vinylEl.style.setProperty("--vinyl-2", shadeStr(r, g, b, 0.48));
-                vinylEl.style.removeProperty("--vinyl-angle");
-                if (discEl) discEl.setAttribute("data-design", "plain");
-                return;
-              }
-              bucketList.sort(function (a2, b2) { return b2.w - a2.w; });
-              var top = bucketList[0];
-              var c1 = { r: top.r / top.w, g: top.g / top.w, b: top.b / top.w };
-              /* The second colour is the prominent family FURTHEST
-                 in hue from the first, not merely the first bucket
-                 far enough away in RGB: two shades of one family
-                 pass an RGB-distance test yet read as a single
-                 colour on the record — that is how The Appare
-                 March's rings (two near-identical blues) came out
-                 invisible. Buckets under an eighth of the top
-                 family's weight don't count, so a stray fleck of
-                 an opposite hue can't win over a real family. */
-              var hue1 = rgbToHsl(c1.r, c1.g, c1.b).h;
-              var c2 = null, bestGap = -1, j;
-              for (j = 1; j < bucketList.length; j++) {
-                var cand = bucketList[j];
-                if (cand.w < top.w * 0.12) continue;
-                var cr = cand.r / cand.w, cg = cand.g / cand.w, cb = cand.b / cand.w;
-                var dist = Math.sqrt((cr - c1.r) * (cr - c1.r) + (cg - c1.g) * (cg - c1.g) + (cb - c1.b) * (cb - c1.b));
-                if (dist <= 70) continue;
-                var gap = hueGap(rgbToHsl(cr, cg, cb).h, hue1);
-                if (gap > bestGap) { bestGap = gap; c2 = { r: cr, g: cg, b: cb }; }
-              }
-              /* Even when nothing in the art is genuinely far in
-                 hue from the first family, c2 stays the closest
-                 REAL family rather than being discarded: the pair
-                 below separates close hues by lightness, which
-                 keeps both tones honest to the cover. */
-              var v1 = vinylColourHsl(c1.r, c1.g, c1.b);
-              var col1 = hslStr(v1.h, v1.s, v1.l);
-              var col2;
-              if (c2) {
-                var v2 = vinylColourHsl(c2.r, c2.g, c2.b);
-                /* Guarantee the lifted pair still reads as two
-                   colours — by lightness, never by inventing a
-                   hue. Hues close AND lightness close would wash
-                   together, so pull the second tone's lightness
-                   well away from the first, keeping its own real
-                   hue. (An earlier build swung the hue 120° here
-                   instead; on a one-family cover like Tear Drop's
-                   pink that is exactly where the green that
-                   appears nowhere in the art came from.) */
-                if (hueGap(v2.h, v1.h) < 35 && Math.abs(v2.l - v1.l) < 0.18) {
-                  v2.l = v1.l > 0.43 ? Math.max(0.24, v1.l - 0.24) : Math.min(0.62, v1.l + 0.24);
-                }
-                col2 = hslStr(v2.h, v2.s, v2.l);
-              } else {
-                /* Only one colour family in the art: the second
-                   tone is a shade of that same colour — lightness
-                   shifted well away, hue untouched — so the
-                   pattern still shows two tones and both are
-                   colours the cover actually has. */
-                col2 = hslStr(v1.h, v1.s, v1.l > 0.43 ? Math.max(0.24, v1.l - 0.24) : Math.min(0.62, v1.l + 0.24));
-              }
-              if (col1 === col2) col2 = hslStr(v1.h, v1.s, v1.l > 0.43 ? 0.28 : 0.58);
-              vinylEl.style.setProperty("--vinyl-1", col1);
-              vinylEl.style.setProperty("--vinyl-2", col2);
-              vinylEl.style.setProperty("--vinyl-angle", pick.angle + "deg");
-              if (discEl) discEl.setAttribute("data-design", pick.design);
-            } catch (e) { resetVinylColor(); }
+            var look = computeArtLook(img, forTrack, currentIsMilgram());
+            if (!look) { resetVinylColor(); return; }
+            var gl = $("#glow");
+            if (gl) gl.style.setProperty("--glow-c", look.glow);
+            paintVinylEl(vinylEl, $("#disc"), look);
           };
           img.onerror = function () { resetVinylColor(); };
           img.src = url;
@@ -3691,18 +3725,47 @@
             var size = vr && vr.width > 0 ? vr.width : 96;
             v.style.width = size + "px";
             v.style.height = size + "px";
+            /* The carried record is built exactly like the one on
+               the platter — a .disc holding the .label with the
+               song's art and the brass .spindle — so the platter's
+               own CSS paints it, and once its colours land (below)
+               it is the dragged song's own pressing, not a black
+               disc with a sticker on it. */
+            var disc = document.createElement("div");
+            disc.className = "disc";
+            disc.setAttribute("data-design", "plain");
+            var label = document.createElement("div");
+            label.className = "label";
             if (track.art) {
               var im = document.createElement("img");
               im.setAttribute("src", track.art);
               im.setAttribute("alt", "");
-              v.appendChild(im);
+              label.appendChild(im);
             }
-            var hole = document.createElement("span");
-            hole.className = "mini-hole";
-            v.appendChild(hole);
+            disc.appendChild(label);
+            var spindle = document.createElement("div");
+            spindle.className = "spindle";
+            disc.appendChild(spindle);
+            v.appendChild(disc);
             v.style.left = x + "px";
             v.style.top = y + "px";
             document.body.appendChild(v);
+            /* Tint the carried disc from the dragged song's own
+               art, with that song's own design roll — the very
+               computation the platter runs when the song lands
+               (computeArtLook), so what you carry is what you get.
+               The crate art is already on screen, so this paints
+               within a frame or two; if the drop came first, the
+               ghost is already out of the document and painting
+               the detached element is harmless. */
+            if (track.art) {
+              var artImg = new Image();
+              artImg.crossOrigin = "anonymous";
+              artImg.onload = function () {
+                paintVinylEl(v, disc, computeArtLook(artImg, track.id, isMilgramTrack(track)));
+              };
+              artImg.src = track.art;
+            }
             return v;
           }
           function clearDrag() {
@@ -4469,6 +4532,21 @@
         }
         function closeSearch() { $("#searchSheet").classList.remove("open"); }
         $("#searchBtn").addEventListener("click", openSearch);
+        /* Top-bar clock: the device's local time (HH:MM, 24-hour),
+           re-set on each minute boundary so the displayed minute
+           flips with the wall clock rather than drifting behind
+           a plain interval. */
+        function tickClock() {
+          var el = $("#clock");
+          if (!el) return;
+          var d = new Date();
+          var hh = d.getHours(), mm = d.getMinutes();
+          el.textContent = (hh < 10 ? "0" : "") + hh + ":" + (mm < 10 ? "0" : "") + mm;
+        }
+        tickClock();
+        (function scheduleClock() {
+          setTimeout(function () { tickClock(); scheduleClock(); }, 60000 - (Date.now() % 60000) + 60);
+        })();
         $("#searchClose").addEventListener("click", closeSearch);
         $("#searchInput").addEventListener("keydown", function (e) { if (e.key === "Escape") closeSearch(); });
         function searchHint(msg) {
