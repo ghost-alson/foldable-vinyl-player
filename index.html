@@ -1622,6 +1622,8 @@
           LS.del("vp_access"); LS.del("vp_refresh"); LS.del("vp_expires");
           SS.del("vp_access"); SS.del("vp_refresh"); SS.del("vp_expires"); SS.del("vp_verifier");
           stopPolling();
+          wakeLockWanted = false;
+          releaseWakeLock();
           setConnectedUI(false);
           toast("Disconnected from Spotify.");
         }
@@ -2134,10 +2136,66 @@
           if (!volDragging) renderVolume();
           if (!seekScrubbing) renderSeekKnob();
         }
+        /* ============ screen wake lock: keep the display on while playing ============
+           While music is playing the screen should stay lit — the
+           phone dropping to its always-on display mid-song defeats
+           the whole point of a deck you watch. The Wake Lock API
+           (navigator.wakeLock, Chrome / Edge / Samsung Internet on
+           Android) holds the screen on; it is requested whenever
+           playback is playing and released the moment it pauses,
+           stops or disconnects, so the screen sleeps normally again
+           when no music is on.
+           Two browser behaviours shape the code: the system takes
+           the lock back on its own when the page is hidden (tab
+           switch, screen already off), so a return to visible while
+           still playing re-requests it (see the visibilitychange
+           listener at boot); and a request can be refused (page not
+           visible, battery saver), which is swallowed silently —
+           renderPlayState() runs on every 4s poll, so a lost or
+           refused lock is retried on the next poll without any
+           tight retry loop. Browsers without the API just skip
+           this entirely and behave exactly as before. */
+        var wakeLockSentinel = null;
+        var wakeLockPending = false;
+        var wakeLockWanted = false;
+        function requestWakeLock() {
+          if (!("wakeLock" in navigator) || !navigator.wakeLock) return;
+          if (wakeLockSentinel || wakeLockPending) return;
+          if (document.visibilityState && document.visibilityState !== "visible") return;
+          wakeLockPending = true;
+          navigator.wakeLock.request("screen").then(function (lock) {
+            wakeLockPending = false;
+            /* Playback stopped while the request was in flight:
+               hand the lock straight back. */
+            if (!wakeLockWanted) { try { lock.release(); } catch (e) {} return; }
+            wakeLockSentinel = lock;
+            lock.addEventListener("release", function () {
+              if (wakeLockSentinel === lock) wakeLockSentinel = null;
+              /* The system released it (page hidden, battery
+                 saver): the next poll's renderPlayState() — or the
+                 visibilitychange re-request — picks it up again
+                 if music is still playing. */
+            });
+          }).catch(function () {
+            wakeLockPending = false;
+          });
+        }
+        function releaseWakeLock() {
+          if (!wakeLockSentinel) return;
+          var lock = wakeLockSentinel;
+          wakeLockSentinel = null;
+          try { lock.release(); } catch (e) {}
+        }
+        function syncWakeLock() {
+          wakeLockWanted = !!state.playing;
+          if (wakeLockWanted) requestWakeLock();
+          else releaseWakeLock();
+        }
         function renderPlayState() {
           $("#vinyl").classList.toggle("spinning", state.playing);
           $("#deck").classList.toggle("playing", state.playing);
           syncCrackle();
+          syncWakeLock();
           $("#playIcon").style.display = state.playing ? "none" : "block";
           $("#pauseIcon").style.display = state.playing ? "block" : "none";
         }
@@ -4701,6 +4759,13 @@
         }
         document.addEventListener("visibilitychange", function () {
           if (!document.hidden && state.access) poll();
+          /* The system releases the wake lock whenever the page
+             goes hidden; if music is still playing when the page
+             comes back, take the lock again so the screen stays
+             on. (The poll above also re-runs renderPlayState(),
+             which syncs the lock — this covers the gap before
+             the poll answers.) */
+          if (!document.hidden && state.playing) requestWakeLock();
         });
         boot();
       })();
