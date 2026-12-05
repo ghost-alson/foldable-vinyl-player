@@ -362,8 +362,9 @@
         box-shadow: 0 -1px 0 var(--wood-rim);
       }
       .crate-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }
-      /* The two crate deal buttons sit side by side at the head's
-         right edge: the dice (any song) and the artist button. */
+      /* The three crate deal buttons sit side by side at the head's
+         right edge: the dice (any song), the artist button, and the
+         MILGRAM button. */
       .crate-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
       .crate-label {
         font-family: "IBM Plex Mono", monospace; font-size: 9.5px; letter-spacing: 0.14em;
@@ -394,6 +395,11 @@
           inset 0 -1px 3px rgba(255, 238, 200, 0.08);
       }
       .crate-shuffle svg { width: 17px; height: 17px; filter: drop-shadow(0 1px 0 rgba(255, 238, 200, 0.14)) drop-shadow(0 -1px 1px rgba(15, 7, 0, 0.35)); }
+      .crate-shuffle .crate-m {
+        font-family: "Archivo", system-ui, sans-serif; font-size: 17px; font-weight: 800; line-height: 1;
+        letter-spacing: 0.01em;
+        filter: drop-shadow(0 1px 0 rgba(255, 238, 200, 0.14)) drop-shadow(0 -1px 1px rgba(15, 7, 0, 0.35));
+      }
       /* The three picks stand in one horizontal row of square album
          art, each card overlapping the one before it slightly, like
          records fanned in a crate. Each card carries its song title
@@ -1110,6 +1116,9 @@
               </button>
               <button class="crate-shuffle" id="crateArtistBtn" type="button" aria-label="Same artist shuffle — deal three new random songs by the artist now playing" title="Same artist">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              </button>
+              <button class="crate-shuffle" id="crateMilgramBtn" type="button" aria-label="MILGRAM shuffle — deal three new random MILGRAM songs" title="MILGRAM">
+                <span class="crate-m" aria-hidden="true">M</span>
               </button>
               </div>
             </div>
@@ -2691,6 +2700,47 @@
           renderCrate();
           return true;
         }
+        /* ============ MILGRAM deal: the crate's third button ============
+           Deals a fresh three from the same source pool as the dice
+           (the current playlist, or the queue fallback), but only
+           songs that are MILGRAM songs. The artist names are all
+           different — "MILGRAM ユノ (CV: …)", "MILGRAM フータ
+           (CV: …)", "MILGRAM ムウ (CV: …)" and so on — so exact
+           artist matching won't work. Match by substring instead:
+           a song counts when its artist name, album name, or track
+           title contains "MILGRAM", case-insensitive. If there are
+           fewer than three MILGRAM songs, whatever there is is
+           dealt. If there are none, the current picks are left
+           untouched and false is returned so the caller can say so.
+           The dice and same-artist deals above are not touched. */
+        function isMilgramTrack(t) {
+          if (!t) return false;
+          var needle = "milgram";
+          if (t.title && String(t.title).toLowerCase().indexOf(needle) !== -1) return true;
+          if (t.album && String(t.album).toLowerCase().indexOf(needle) !== -1) return true;
+          if (t.artist && String(t.artist).toLowerCase().indexOf(needle) !== -1) return true;
+          var names = poolArtistNames(t);
+          for (var i = 0; i < names.length; i++) {
+            if (String(names[i] || "").toLowerCase().indexOf(needle) !== -1) return true;
+          }
+          return false;
+        }
+        function dealCrateMilgram() {
+          var src = crateSourcePool();
+          if (!src.length) return false;
+          var milPool = src.filter(isMilgramTrack);
+          if (!milPool.length) return false;
+          var prevIds = state.cratePicks.map(function (p) { return p.id; }).join(",");
+          var best = null;
+          for (var attempt = 0; attempt < 6; attempt++) {
+            best = shuffledCopy(milPool).slice(0, Math.min(3, milPool.length));
+            if (milPool.length <= 3) break;
+            if (best.map(function (p) { return p.id; }).join(",") !== prevIds) break;
+          }
+          state.cratePicks = best || [];
+          renderCrate();
+          return true;
+        }
         function renderCrate() {
           var box = $("#crateRecords");
           var note = $("#crateNote");
@@ -2879,6 +2929,21 @@
             if (!dealCrateArtist()) {
               var who = currentArtistNames()[0] || state.artist || "this artist";
               toast("No other songs by " + who + " in this playlist.");
+            }
+          });
+        }
+        var crateMilgramBtn = $("#crateMilgramBtn");
+        if (crateMilgramBtn) {
+          crateMilgramBtn.addEventListener("click", function () {
+            if (needConnection()) return;
+            if (!state.cratePool.length && !state.queuePool.length) {
+              maybeFetchCratePool();
+              if (state.contextType !== "playlist") toast("Play a playlist first — the crate deals from what's playing.");
+              else if (!state.crateLoading) toast("No songs to deal from this playlist yet.");
+              return;
+            }
+            if (!dealCrateMilgram()) {
+              toast("No MILGRAM songs in this playlist.");
             }
           });
         }
