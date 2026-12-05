@@ -2615,11 +2615,27 @@
              held five hundred songs and not a single MILGRAM one,
              yet was trusted as the whole playlist, and the M
              button dealt the queue's two MILGRAM songs forever. */
+          /* Playlist contents are read from /playlists/{id}/items,
+             not /tracks: Spotify's February 2026 Web API migration
+             retired the /tracks path for Development Mode apps —
+             every app like this one, migrated on 9 March 2026 —
+             and it now answers 403 Forbidden to every request,
+             whatever the token's scopes. That 403 is what set
+             crateBlocked and surfaced as "Spotify won't hand over
+             the playlist" even after a reconnect had granted the
+             playlist scopes. /items serves the same paged list
+             (items / next / total) for playlists the listener owns
+             or collaborates on; its entries wrap the track as
+             "item" instead of "track", and addPageItems accepts
+             both. A 403 from /items means what the reconnect
+             advice in the crate says: missing playlist scopes, or
+             a playlist the listener doesn't own or collaborate
+             on. */
           var pool = [];
           var readComplete = false;
           function addPageItems(items) {
             (items || []).forEach(function (it) {
-              var t = it && it.track;
+              var t = it && (it.item || it.track);
               if (!t || !t.id || !t.uri) return;
               pool.push({
                 id: t.id,
@@ -2634,7 +2650,7 @@
             });
           }
           function page(offset, attempt) {
-            return api("/playlists/" + encodeURIComponent(pid) + "/tracks?limit=100&offset=" + offset)
+            return api("/playlists/" + encodeURIComponent(pid) + "/items?limit=100&offset=" + offset)
               .then(function (r) {
                 /* Reading a private playlist's tracks needs the
                    playlist-read scopes; without them Spotify answers
@@ -2979,15 +2995,23 @@
             var pool = [];
             var readComplete = false;
             function page(offset, attempt) {
-              return api("/playlists/" + encodeURIComponent(state.alsonId) + "/tracks?limit=100&offset=" + offset)
-                .then(function (r) { return r.ok ? r.json() : null; })
+              return api("/playlists/" + encodeURIComponent(state.alsonId) + "/items?limit=100&offset=" + offset)
+                .then(function (r) {
+                  /* A 403 here is a refusal worth naming: remember
+                     it, so finishMilgramDeal can say Spotify won't
+                     hand the playlist over instead of claiming no
+                     MILGRAM songs were found. (This read used to
+                     swallow every refusal into a failed page.) */
+                  if (r.status === 403) state.crateBlocked = true;
+                  return r.ok ? r.json() : null;
+                })
                 .then(function (j) {
                   if (!j || !j.items) {
                     if (attempt < 2) return pageRetryPause().then(function () { return page(offset, attempt + 1); });
                     return;
                   }
                   j.items.forEach(function (it) {
-                    var t = it && it.track;
+                    var t = it && (it.item || it.track);
                     if (!t || !t.id || !t.uri) return;
                     pool.push({
                       id: t.id,
@@ -3870,16 +3894,21 @@
               state.alsonUri = pl.uri || null;
               state.alsonId = pl.id;
               var tracks = [];
+              /* Paged to the same 1000-track cap as the crate
+                 reads: the old 300-track stop left every song past
+                 300 — all of the MILGRAM ones included — out of
+                 this list, so search taps on them missed the
+                 in-playlist match searchPlayBody looks for. */
               function page(offset) {
-                return api("/playlists/" + encodeURIComponent(pl.id) + "/tracks?limit=100&offset=" + offset)
+                return api("/playlists/" + encodeURIComponent(pl.id) + "/items?limit=100&offset=" + offset)
                   .then(function (r) { return r.ok ? r.json() : null; })
                   .then(function (tj) {
                     if (!tj || !tj.items) return;
                     tj.items.forEach(function (item) {
-                      var t = item && item.track;
+                      var t = item && (item.item || item.track);
                       if (t && t.uri && !t.is_local) tracks.push({ id: t.id || "", uri: t.uri });
                     });
-                    if (tj.next && offset + 100 < 300) return page(offset + 100);
+                    if (tj.next && offset + 100 < 1000) return page(offset + 100);
                   })
                   .catch(function () {});
               }
