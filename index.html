@@ -589,9 +589,10 @@
          above); about one in four gets one of four two-colour
          designs in the art's colours — half & half, rings,
          diagonal split, sunburst — chosen deterministically per
-         song in applyArtColor. A fine groove overlay and the
-         usual sheen sit over the pattern so it still reads as a
-         record. No splatter, no swirl. */
+         song in applyArtColor. MILGRAM songs always get one of
+         the four. A fine groove overlay and the usual sheen sit
+         over the pattern so it still reads as a record. No
+         splatter, no swirl. */
       .disc[data-design="half"] {
         background:
           radial-gradient(circle at 34% 30%, rgba(255,255,255,0.13), transparent 46%),
@@ -634,20 +635,22 @@
       }
       /* The tonearm's angle is driven from playback progress by
          renderTonearm(): parked at 0deg with the needle resting
-         off the record's east edge, dropped at 9deg on the outer
+         off the record's east edge, dropped at 7deg on the outer
          groove when a song starts, then travelling inward to
-         30.4deg at the inner groove as the song plays — outside
+         29deg at the inner groove as the song plays — outside
          in, like a real turntable. A short linear transition
          smooths the 250ms progress updates into one continuous
          travel.
          The pivot is mounted out on the bare wood, clear of the
-         halo around the record entirely: its centre sits at
-         (208, -6) in the 200-unit viewBox, 151.3 units from the
-         spindle, so the mounting plate (r 14, inner edge at
-         137.3) clears both the platter recess carved into the
-         wood (.platter::before, edge at r 115) and the live
-         glow's pool of light (.glow, edge at r 134), with plain
-         deck visible between the plate and the halo's edge.
+         halo around the record: its centre sits at (202, -6) in
+         the 200-unit viewBox — nudged about 10px left from the
+         earlier (208, -6) mount at Alson's request — 147.1 units
+         from the spindle, so the mounting plate (r 14, inner
+         edge at 133.1) still clears the platter recess carved
+         into the wood (.platter::before, edge at r 115) with
+         plain deck in between, and only just reaches the live
+         glow's outermost falloff (.glow, nominal edge at r 134),
+         which is fully transparent that far out.
          The arm (160 long from the pivot) reaches in over the
          grooves from there.
          overflow: visible lets the mount, the counterweight
@@ -655,7 +658,7 @@
          past the platter box's own edges. */
       .tonearm {
         position: absolute; inset: 0; pointer-events: none; overflow: visible;
-        transform-origin: 104% -3%;
+        transform-origin: 101% -3%;
         transform: rotate(0deg);
         transition: transform .35s linear;
         filter: drop-shadow(0 3px 3px rgba(20, 10, 1, 0.35));
@@ -1229,17 +1232,17 @@
                 </div>
               </div>
               <svg class="armrest" viewBox="0 0 200 200" aria-hidden="true">
-                <circle class="post" cx="214" cy="140" r="4.5" stroke-width="1.5" />
-                <circle class="post-top" cx="214" cy="140" r="1.8" />
+                <circle class="post" cx="208" cy="140" r="4.5" stroke-width="1.5" />
+                <circle class="post-top" cx="208" cy="140" r="1.8" />
               </svg>
               <svg class="tonearm" viewBox="0 0 200 200" aria-hidden="true">
-                <circle class="mount" cx="208" cy="-6" r="14" stroke-width="2" />
-                <circle class="base" cx="208" cy="-6" r="10" stroke-width="2" />
-                <line class="tube" x1="208" y1="-6" x2="208" y2="-17" />
-                <circle class="weight" cx="208" cy="-18" r="5.5" stroke-width="1.5" />
-                <line class="tube" x1="208" y1="-6" x2="208" y2="154" />
-                <circle cx="208" cy="-6" r="5" fill="#8d8574" />
-                <rect class="shell" x="195" y="148" width="26" height="11" rx="3" transform="rotate(-12 208 154)" />
+                <circle class="mount" cx="202" cy="-6" r="14" stroke-width="2" />
+                <circle class="base" cx="202" cy="-6" r="10" stroke-width="2" />
+                <line class="tube" x1="202" y1="-6" x2="202" y2="-17" />
+                <circle class="weight" cx="202" cy="-18" r="5.5" stroke-width="1.5" />
+                <line class="tube" x1="202" y1="-6" x2="202" y2="154" />
+                <circle cx="202" cy="-6" r="5" fill="#8d8574" />
+                <rect class="shell" x="189" y="148" width="26" height="11" rx="3" transform="rotate(-12 202 154)" />
               </svg>
             </div>
             <div class="power-dot"><i></i>POWER</div>
@@ -2145,10 +2148,10 @@
            downward rest line. With no song loaded the arm parks
            at 0deg, needle clear of the record over by the arm
            rest post. With a song loaded the needle sits in the
-           groove at the song's position — 9deg puts the
+           groove at the song's position — 7.02deg puts the
            cartridge on the outer edge (start of the song),
-           30.4deg at the inner groove just outside the label (end
-           of the song) — so it tracks inward as the song plays,
+           28.97deg at the inner groove just outside the label
+           (end of the song) — so it tracks inward as the song plays,
            follows a scrub while one is in progress, stays put when
            paused, and swings back out to the edge when the next
            song starts. */
@@ -2159,7 +2162,7 @@
           if (state.trackId && state.duration) {
             var p = seekScrubbing ? (seekScrubPct / 100) * state.duration : nowProgress();
             var f = Math.max(0, Math.min(1, p / state.duration));
-            deg = 9 + f * 21.4;
+            deg = 7.02 + f * 21.95;
           }
           arm.style.transform = "rotate(" + deg.toFixed(2) + "deg)";
         }
@@ -2577,10 +2580,15 @@
            stay plain (the tint above); 25% get a pattern, split
            equally (~6.25% each) between half & half, rings,
            diagonal split and sunburst — never splatter or swirl.
+           MILGRAM songs are the exception: they always get a
+           pattern, because that plain roll left a run of fifteen
+           MILGRAM songs in a row without one special design.
            A patterned pressing uses two distinct colours picked
-           from the art (the two most prominent, well-separated
-           colour families), lifted into a vinyl-friendly range
-           so both stay vivid and distinguishable. */
+           from the art — the most prominent colour family and
+           the prominent family furthest from it in hue — lifted
+           into a vinyl-friendly range, with a guaranteed hue or
+           lightness separation so the pair can never wash out
+           into one colour on the record. */
         var lastColorArt = "__none__";
         function shadeStr(r, g, b, f) {
           return "rgb(" + Math.round(r * f) + "," + Math.round(g * f) + "," + Math.round(b * f) + ")";
@@ -2592,12 +2600,31 @@
           h ^= h >>> 13; h = (h * 0x5bd1e995) >>> 0; h ^= h >>> 15;
           return h >>> 0;
         }
-        function designForTrack(id) {
+        function designForTrack(id, milgram) {
           if (!id) return { design: "plain", angle: 0 };
+          var names = ["half", "rings", "diag", "sunburst"];
+          var angle = hashStr("angle:" + id) % 36;
+          /* MILGRAM pressings are always patterned: with the
+             plain 25% roll below, fifteen MILGRAM songs in a row
+             came up without a single special design, so a
+             MILGRAM song now always gets one of the four — the
+             same hash picks which, so the same song keeps the
+             same design every time it plays. */
+          if (milgram) return { design: names[hashStr("vinyl:" + id) % 4], angle: angle };
           var roll = hashStr("vinyl:" + id) % 16;
           if (roll >= 4) return { design: "plain", angle: 0 };
-          var names = ["half", "rings", "diag", "sunburst"];
-          return { design: names[roll], angle: hashStr("angle:" + id) % 36 };
+          return { design: names[roll], angle: angle };
+        }
+        /* Is the song on the turntable a MILGRAM song? The
+           crate's substring rule (see isMilgramTrack), fed with
+           the now-playing fields. */
+        function currentIsMilgram() {
+          return isMilgramTrack({
+            title: state.title,
+            album: state.album,
+            artist: state.artist,
+            artists: state.artistNames
+          });
         }
         function rgbToHsl(r, g, b) {
           r /= 255; g /= 255; b /= 255;
@@ -2625,11 +2652,22 @@
         /* Lift a raw art colour into a range that reads as a
            coloured pressing: saturated enough to tell apart,
            mid-light so neither colour drowns the grooves. */
-        function vinylColourStr(r, g, b) {
+        function vinylColourHsl(r, g, b) {
           var hsl = rgbToHsl(r, g, b);
-          var s = Math.max(0.38, Math.min(0.85, hsl.s));
-          var l = Math.max(0.32, Math.min(0.55, hsl.l));
-          return hslStr(hsl.h, s, l);
+          return {
+            h: hsl.h,
+            s: Math.max(0.38, Math.min(0.85, hsl.s)),
+            l: Math.max(0.32, Math.min(0.55, hsl.l))
+          };
+        }
+        function vinylColourStr(r, g, b) {
+          var v = vinylColourHsl(r, g, b);
+          return hslStr(v.h, v.s, v.l);
+        }
+        /* Circular distance between two hues, 0–180. */
+        function hueGap(h1, h2) {
+          var d = Math.abs(h1 - h2) % 360;
+          return d > 180 ? 360 - d : d;
         }
         function resetVinylColor() {
           vinylEl.style.removeProperty("--vinyl-1");
@@ -2679,7 +2717,7 @@
               if (sat2 < 0.07) { resetVinylColor(); return; }
               var gl = $("#glow");
               if (gl) gl.style.setProperty("--glow-c", "rgba(" + Math.round(r) + "," + Math.round(g) + "," + Math.round(b) + ",0.55)");
-              var pick = designForTrack(forTrack);
+              var pick = designForTrack(forTrack, currentIsMilgram());
               var discEl = $("#disc");
               if (pick.design === "plain" || bucketList.length < 1) {
                 vinylEl.style.setProperty("--vinyl-1", shadeStr(r, g, b, 0.30));
@@ -2691,26 +2729,45 @@
               bucketList.sort(function (a2, b2) { return b2.w - a2.w; });
               var top = bucketList[0];
               var c1 = { r: top.r / top.w, g: top.g / top.w, b: top.b / top.w };
-              var c2 = null, j;
+              /* The second colour is the prominent family FURTHEST
+                 in hue from the first, not merely the first bucket
+                 far enough away in RGB: two shades of one family
+                 pass an RGB-distance test yet read as a single
+                 colour on the record — that is how The Appare
+                 March's rings (two near-identical blues) came out
+                 invisible. Buckets under an eighth of the top
+                 family's weight don't count, so a stray fleck of
+                 an opposite hue can't win over a real family. */
+              var hue1 = rgbToHsl(c1.r, c1.g, c1.b).h;
+              var c2 = null, bestGap = -1, j;
               for (j = 1; j < bucketList.length; j++) {
                 var cand = bucketList[j];
+                if (cand.w < top.w * 0.12) continue;
                 var cr = cand.r / cand.w, cg = cand.g / cand.w, cb = cand.b / cand.w;
                 var dist = Math.sqrt((cr - c1.r) * (cr - c1.r) + (cg - c1.g) * (cg - c1.g) + (cb - c1.b) * (cb - c1.b));
-                if (dist > 70) { c2 = { r: cr, g: cg, b: cb }; break; }
+                if (dist <= 70) continue;
+                var gap = hueGap(rgbToHsl(cr, cg, cb).h, hue1);
+                if (gap > bestGap) { bestGap = gap; c2 = { r: cr, g: cg, b: cb }; }
               }
-              var col1 = vinylColourStr(c1.r, c1.g, c1.b);
+              if (bestGap < 30) c2 = null; /* no genuinely different family in the art */
+              var v1 = vinylColourHsl(c1.r, c1.g, c1.b);
+              var col1 = hslStr(v1.h, v1.s, v1.l);
               var col2;
-              if (c2) col2 = vinylColourStr(c2.r, c2.g, c2.b);
-              else {
+              if (c2) {
+                var v2 = vinylColourHsl(c2.r, c2.g, c2.b);
+                /* Guarantee the lifted pair still reads as two
+                   colours: hues close AND lightness close would
+                   wash together, so swing the second hue away. */
+                if (hueGap(v2.h, v1.h) < 35 && Math.abs(v2.l - v1.l) < 0.18) v2.h += 120;
+                col2 = hslStr(v2.h, v2.s, v2.l);
+              } else {
                 /* Only one colour family in the art: derive the
-                   second by turning the hue and shifting lightness,
-                   so the pattern still shows two colours. */
-                var hsl1 = rgbToHsl(c1.r, c1.g, c1.b);
-                var s1 = Math.max(0.38, Math.min(0.85, hsl1.s));
-                var l1 = Math.max(0.32, Math.min(0.55, hsl1.l));
-                col2 = hslStr(hsl1.h + 55, s1, l1 > 0.43 ? l1 - 0.13 : l1 + 0.13);
+                   second by turning the hue well away and shifting
+                   lightness, so the pattern still shows two
+                   clearly different colours. */
+                col2 = hslStr(v1.h + 120, v1.s, v1.l > 0.43 ? v1.l - 0.15 : v1.l + 0.15);
               }
-              if (col1 === col2) col2 = hslStr(rgbToHsl(c1.r, c1.g, c1.b).h + 55, 0.6, 0.42);
+              if (col1 === col2) col2 = hslStr(v1.h + 120, 0.6, 0.42);
               vinylEl.style.setProperty("--vinyl-1", col1);
               vinylEl.style.setProperty("--vinyl-2", col2);
               vinylEl.style.setProperty("--vinyl-angle", pick.angle + "deg");
