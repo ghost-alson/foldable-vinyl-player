@@ -1559,6 +1559,7 @@
           duration: 0, baseProgress: 0, baseTs: 0,
           playing: false, deviceId: null, deviceName: "",
           shuffle: false, repeat: "off", volume: 50,
+          volExpected: null, volSentAt: 0,
           lines: [], lineIdx: -2, lyricsFor: null,
           lyricsState: "none", lyricsTs: 0, lyricsTries: 0,
           seeking: false, postureMode: "auto", posture: "flex",
@@ -1811,8 +1812,19 @@
         function onSdkState(s) {
           if (!s || !s.track_window || !s.track_window.current_track) return;
           var item = s.track_window.current_track;
-          state.deviceId = state.sdkDeviceId;
-          state.deviceName = "Vinyl Player";
+          /* Claim the active-device slot only when the in-page
+             player is really the one playing (or nothing else has
+             claimed it). The SDK keeps its last track loaded after
+             playback moves to the phone, and its state events kept
+             arriving with that retained track: claiming the slot
+             unconditionally overwrote the phone's device id with
+             this one's, so the volume knob then set the idle
+             in-page player's volume — a call that succeeds, says
+             nothing, and changes nothing the listener can hear. */
+          if (!s.paused || !state.deviceId || state.deviceId === state.sdkDeviceId) {
+            state.deviceId = state.sdkDeviceId;
+            state.deviceName = "Vinyl Player";
+          }
           state.shuffle = !!s.shuffle;
           state.repeat = s.repeat_mode === 2 ? "track" : s.repeat_mode === 1 ? "context" : "off";
           var changed = item.id !== state.trackId;
@@ -1834,9 +1846,17 @@
              breaker in the playback_error listener counts. */
           if (!s.paused) state.sdkErrCount = 0;
           renderTrack();
-          if (state.sdkPlayer && !volDragging) {
+          /* Sync the dial from the in-page player only while it is
+             the active device: after playback moves to the phone,
+             this player's stored volume is not the volume anyone is
+             hearing, and letting it overwrite state.volume pointed
+             the dial (and the knob's next send) at the wrong device.
+             volReportStale also turns away a reading that was in
+             flight before the last send, which carries the pre-send
+             volume and would snap the dial straight back. */
+          if (state.sdkPlayer && !volDragging && state.deviceId === state.sdkDeviceId) {
             state.sdkPlayer.getVolume().then(function (v) {
-              if (typeof v === "number" && !volDragging) {
+              if (typeof v === "number" && !volDragging && !volReportStale(Math.round(v * 100))) {
                 state.volume = Math.round(v * 100);
                 renderVolume();
               }
@@ -1908,8 +1928,12 @@
               /* Don't yank the volume out from under a drag in
                  progress: the poll would overwrite the value the
                  user is turning toward with the device's old one,
-                 and the next pointer move would jump the dial. */
-              if (!volDragging && typeof j.device.volume_percent === "number") {
+                 and the next pointer move would jump the dial. The
+                 same goes for a reading that was already in flight
+                 when a send went out: it carries the pre-send
+                 volume, so volReportStale turns it away and the
+                 dial stays where the knob put it. */
+              if (!volDragging && typeof j.device.volume_percent === "number" && !volReportStale(j.device.volume_percent)) {
                 state.volume = j.device.volume_percent;
               }
             }
@@ -2428,13 +2452,14 @@
            jumps the volume), scroll on it, or focus it and use the
            arrow / Page / Home / End keys. The dial sweeps -135deg to
            +135deg for 0-100%. Turns are debounced, then sent to
-           Spotify addressed to the device that's actually playing
-           (an unaddressed call can land nowhere when Spotify has no
-           device it counts as active), and the reply is checked:
-           a refusal used to be swallowed whole, so the next poll
-           quietly snapped the dial back and the knob looked dead.
-           Now a refusal says why, and the dial re-syncs to the
-           volume the device really has. */
+           whichever device is actually playing, by the route that
+           device really obeys: the in-page player's volume only
+           moves through the SDK's own setVolume (the Web API call
+           is accepted with a 204 but never applied to an SDK
+           device), and the phone app's through the Web API,
+           addressed to it. An API refusal is checked and says why,
+           instead of being swallowed while the next poll quietly
+           snapped the dial back and the knob looked dead. */
         var volKnob = $("#volKnob");
         var volDebounce = null;
         var volDragging = false;
@@ -2445,17 +2470,49 @@
           volKnob.setAttribute("aria-valuetext", v + " percent");
           $("#volPct").textContent = v + "%";
         }
+        /* The value the last send asked for, and when it went out.
+           A poll or an SDK state event that was already in flight at
+           that moment can land just after it carrying the device's
+           OLD volume; without this guard that stale reading
+           overwrote state.volume and snapped the dial back to where
+           it started, so the knob looked like it had done nothing.
+           A report that disagrees with a send less than ~2.5s old is
+           ignored; a matching report, or any report after the
+           window, is accepted as usual — turning the device's own
+           volume control still re-syncs the dial a moment later. */
+        function volReportStale(reported) {
+          return state.volExpected !== null &&
+            Date.now() - state.volSentAt < 2500 &&
+            Math.abs(reported - state.volExpected) > 2;
+        }
         function sendVolume() {
           if (!state.access) return;
+          state.volExpected = state.volume;
+          state.volSentAt = Date.now();
           /* When the in-page player is the device making the sound,
-             set its volume directly — the Web API call can 404 in the
-             gap before Spotify counts the SDK device as active. */
-          if (state.sdkPlayer && state.sdkReady && state.sdkDeviceId && state.deviceId === state.sdkDeviceId) {
-            var res = null;
-            try { res = state.sdkPlayer.setVolume(state.volume / 100); } catch (e) {}
-            if (res && typeof res.catch === "function") res.catch(function () {});
+             set its volume through the SDK — and route on which
+             device is active, not on the SDK's ready flag. The old
+             check also demanded sdkReady, but a dropped SDK
+             heartbeat can land a not_ready while this device is
+             still the one playing; every turn of the knob then fell
+             through to the Web API call below, which Spotify
+             accepts (204) yet never applies to a Web Playback SDK
+             device, so the volume never moved and nothing said why.
+             If the SDK call itself fails — the player really is
+             gone — fall back to the API call, whose refusals at
+             least say so out loud. */
+          if (state.sdkPlayer && state.sdkDeviceId && state.deviceId === state.sdkDeviceId) {
+            var res = null, threw = false;
+            try { res = state.sdkPlayer.setVolume(state.volume / 100); } catch (e) { threw = true; }
+            if (threw) { sendVolumeViaApi(); return; }
+            if (res && typeof res.catch === "function") {
+              res.catch(function () { sendVolumeViaApi(); });
+            }
             return;
           }
+          sendVolumeViaApi();
+        }
+        function sendVolumeViaApi() {
           var path = "/me/player/volume?volume_percent=" + state.volume +
             (state.deviceId ? "&device_id=" + encodeURIComponent(state.deviceId) : "");
           api(path, { method: "PUT" }).then(function (r) {
