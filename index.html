@@ -229,12 +229,14 @@
         background-color: #efede8;
       }
       /* On piano black the deck's carved details flip light:
-         the knob tick ring and the seek bar's unfilled stretch
+         the fader slots and the seek bar's unfilled stretch
          are dark-on-wood by default and would vanish on gloss
          black. */
-      #bottomHalf[data-deck="piano-black"] .knob::before {
-        background: repeating-conic-gradient(from -135deg, rgba(255, 255, 255, 0.42) 0deg 2deg, transparent 2deg 27deg);
+      #bottomHalf[data-deck="piano-black"] input.fader[type="range"]::-webkit-slider-runnable-track {
+        background: linear-gradient(90deg, var(--brass) var(--fill, 0%), rgba(255, 255, 255, 0.26) var(--fill, 0%));
+        box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.8), inset 0 -1px 1px rgba(255, 255, 255, 0.14), 0 1px 0 rgba(255, 255, 255, 0.10);
       }
+      #bottomHalf[data-deck="piano-black"] input.fader[type="range"]::-moz-range-track { background: rgba(255, 255, 255, 0.26); }
       #bottomHalf[data-deck="piano-black"] input[type="range"]::-webkit-slider-runnable-track {
         background: linear-gradient(90deg, var(--brass) var(--fill, 0%), rgba(255, 255, 255, 0.26) var(--fill, 0%));
       }
@@ -423,7 +425,7 @@
       }
       .platter { position: relative; width: min(54vw, 84cqh, 380px); aspect-ratio: 1; }
       /* Right-hand column, split in two: all controls grouped at the
-         top right of the deck (knobs, transport keys, song slider),
+         top right of the deck (faders, transport keys, song slider),
          and the record crate at the bottom right. */
       .sidecol {
         flex: 0 1 min(404px, 46%); min-width: 0; min-height: 0; overflow-y: auto; scrollbar-width: none;
@@ -435,15 +437,16 @@
         width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 0 2px;
       }
       .controls-top .seekrow { width: 100%; }
-      /* Knobs and the tempo LED readout share one row, spread
-         edge to edge across exactly the same width as the
-         transport row below it (same min(100%, 320px), both
-         centred in the column), so the two rows start and end
-         on the same left and right edges. */
-      .knobs-row {
-        display: flex; flex-direction: row; align-items: flex-start; justify-content: space-between;
-        gap: 8px; width: min(100%, 320px); align-self: center; padding: 2px 0 0;
+      /* The volume and seek faders and the tempo LED readout
+         share one row, spread edge to edge across exactly the
+         same width as the transport row below it (same
+         min(100%, 320px), both centred in the column), so the
+         two rows start and end on the same left and right edges. */
+      .faders-row {
+        display: flex; flex-direction: row; align-items: center; justify-content: space-between;
+        gap: 10px; width: min(100%, 320px); align-self: center; padding: 2px 0 0;
       }
+      .faders { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 9px; }
       /* ---------- record crate: 3 random picks from the current playlist ---------- */
       .crate {
         width: 100%; margin-top: 2px; padding-top: 8px;
@@ -752,18 +755,14 @@
       }
       .deck.playing .power-dot i { background: var(--danger); box-shadow: 0 0 8px var(--danger), inset 0 1px 2px rgba(0,0,0,0.4); }
       /* Tempo readout: a true 7-segment LED inset into the wood,
-         sitting in the knobs row beside the volume and seek knobs.
-         Its box is a touch shorter than the knob (52px against the
-         knob's 66px, 46px against 58px on narrow screens) and is
-         offset down by half the difference, so the readout's
-         vertical middle still sits on the knob's vertical middle
-         — the labels under the knobs don't pull it down.
+         sitting in the faders row beside the volume and seek
+         sliders, vertically centred against the pair of them.
          Each digit is drawn from seven individual segments (see
          renderBpm): lit segments glow bright red, unlit segments
          stay faintly visible like a real LED module. */
       .bpm-display {
-        flex: 0 0 auto; align-self: flex-start;
-        height: 52px; margin-top: 7px;
+        flex: 0 0 auto; align-self: center;
+        height: 52px;
         display: flex; align-items: center; gap: 6px;
         padding: 0 8px; border-radius: 5px;
         background: linear-gradient(180deg, #241008, #170806);
@@ -885,53 +884,65 @@
       input[type="range"]::-moz-range-progress { height: 5px; border-radius: 3px; background: var(--brass); }
       input[type="range"]::-moz-range-thumb { width: 15px; height: 15px; border-radius: 50%; background: var(--brass); border: 1px solid rgba(0,0,0,0.3); }
 
-      /* Volume and seek: a pair of rotary knobs side by side in the
-         right-hand control column, each seated in a circular well
-         routed into the wood. Tick marks ring the well and a brass
-         pointer marks the dial, which turns from -135deg to
-         +135deg. Drag round a knob, scroll on it, or focus it and
-         use the arrow keys. Volume sweeps 0-100%; seek scrubs
-         through the song. */
-      .volknob-wrap {
-        flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-        padding: 0 4px;
+      /* Volume and seek: a pair of horizontal DJ-style faders
+         stacked in the right-hand control column, in the row the
+         rotary knobs used to occupy. Each fader is a slot routed
+         into the wood, tick marks along it and a chunky cap with
+         a pale centre line straddling the slot, like a mixer
+         channel fader; brass fills the slot up to the cap. Drag
+         the cap, or focus the fader and use the arrow keys.
+         Volume sweeps 0-100%; seek scrubs through the song. */
+      .fader-block { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+      .fader-head {
+        display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 1px;
       }
-      .knob {
-        position: relative; width: 66px; height: 66px; border-radius: 50%;
-        background: radial-gradient(circle, rgba(20, 10, 1, 0.38) 0 58%, rgba(20, 10, 1, 0.20) 72%, transparent 78%);
-        box-shadow:
-          inset 0 3px 9px rgba(20, 10, 1, 0.5),
-          inset 0 -2px 5px rgba(255, 238, 200, 0.14),
-          0 1px 0 var(--wood-rim);
-        touch-action: none; cursor: grab; outline: none;
+      .fader-val {
+        font-family: "IBM Plex Mono", monospace; font-size: 9.5px; letter-spacing: 0.08em; color: var(--wood-muted);
+        text-shadow: 0 1px 0 var(--wood-rim), 0 -1px 1px rgba(20, 10, 1, 0.3);
+        white-space: nowrap;
       }
-      .knob:active { cursor: grabbing; }
-      .knob:focus-visible { box-shadow: inset 0 3px 9px rgba(20, 10, 1, 0.5), 0 0 0 2px var(--brass); }
-      .knob::before {
-        content: ""; position: absolute; inset: -8px; border-radius: 50%; pointer-events: none;
-        background: repeating-conic-gradient(from -135deg, rgba(43, 24, 4, 0.6) 0deg 2deg, transparent 2deg 27deg);
-        -webkit-mask: radial-gradient(circle, transparent 63%, #000 64%, #000 74%, transparent 75%);
-        mask: radial-gradient(circle, transparent 63%, #000 64%, #000 74%, transparent 75%);
+      .fader-wrap { position: relative; }
+      /* Tick marks along the slot, showing through behind the
+         input's transparent stretches. */
+      .fader-wrap::before {
+        content: ""; position: absolute; left: 9px; right: 9px; top: 50%; height: 13px;
+        transform: translateY(-50%); pointer-events: none;
+        background: repeating-linear-gradient(90deg, rgba(43, 24, 4, 0.5) 0 1px, transparent 1px 10%);
       }
-      .knob-dial {
-        position: absolute; inset: 7px; border-radius: 50%;
+      #bottomHalf input.fader[type="range"] {
+        position: relative; z-index: 1; width: 100%; height: 30px; flex: none; display: block;
+      }
+      #bottomHalf input.fader[type="range"]::-webkit-slider-runnable-track {
+        height: 6px; border-radius: 3px;
+        background: linear-gradient(90deg, var(--brass) var(--fill, 0%), rgba(30, 17, 2, 0.42) var(--fill, 0%));
+        border: 0;
+        box-shadow: inset 0 2px 4px rgba(15, 7, 0, 0.55), 0 1px 0 var(--wood-rim);
+      }
+      #bottomHalf input.fader[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none; width: 17px; height: 28px; margin-top: -11px; border-radius: 3px;
         background:
-          radial-gradient(circle at 36% 30%, rgba(255, 238, 200, 0.16), transparent 52%),
-          linear-gradient(160deg, #57432a, #33240f 68%, #241806);
-        background-color: #3a2a12;
-        border: 1px solid rgba(25, 13, 1, 0.65);
-        box-shadow:
-          inset 0 2px 4px rgba(255, 238, 200, 0.22),
-          inset 0 -5px 9px rgba(10, 5, 0, 0.55),
-          0 4px 9px rgba(15, 7, 0, 0.5);
-        transform: rotate(var(--ang, 0deg));
+          linear-gradient(180deg, transparent 0 42%, #f6ead0 42% 58%, transparent 58% 100%),
+          linear-gradient(90deg, #241806, #57432a 30%, #6b5433 50%, #57432a 70%, #241806);
+        border: 1px solid rgba(15, 7, 0, 0.75);
+        box-shadow: 0 2px 6px rgba(15, 7, 0, 0.55), inset 0 1px 1px rgba(255, 238, 200, 0.35);
+        cursor: grab;
       }
-      .knob-pointer {
-        position: absolute; left: 50%; top: 4px; width: 4px; height: 15px; border-radius: 2px;
-        transform: translateX(-50%);
-        background: linear-gradient(180deg, var(--brass-bright), var(--brass));
-        box-shadow: 0 0 4px rgba(196, 154, 58, 0.55), inset 0 1px 1px rgba(255, 248, 220, 0.6);
+      #bottomHalf input.fader[type="range"]:active::-webkit-slider-thumb { cursor: grabbing; }
+      #bottomHalf input.fader[type="range"]::-moz-range-track {
+        height: 6px; border-radius: 3px; background: rgba(30, 17, 2, 0.42);
+        border: 0; box-shadow: inset 0 2px 4px rgba(15, 7, 0, 0.55), 0 1px 0 var(--wood-rim);
       }
+      #bottomHalf input.fader[type="range"]::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--brass); }
+      #bottomHalf input.fader[type="range"]::-moz-range-thumb {
+        width: 15px; height: 26px; border-radius: 3px;
+        background:
+          linear-gradient(180deg, transparent 0 42%, #f6ead0 42% 58%, transparent 58% 100%),
+          linear-gradient(90deg, #241806, #57432a 30%, #6b5433 50%, #57432a 70%, #241806);
+        border: 1px solid rgba(15, 7, 0, 0.75);
+        box-shadow: 0 2px 6px rgba(15, 7, 0, 0.55), inset 0 1px 1px rgba(255, 238, 200, 0.35);
+        cursor: grab;
+      }
+      input.fader[type="range"]:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; border-radius: 4px; }
       .vol-label {
         font-family: "IBM Plex Mono", monospace; font-size: 9.5px; letter-spacing: 0.14em; color: var(--wood-muted);
         text-shadow: 0 1px 0 var(--wood-rim), 0 -1px 1px rgba(20, 10, 1, 0.3);
@@ -942,17 +953,13 @@
       @media (max-width: 600px) {
         .deck-row { flex-direction: column; gap: 16px; }
         .platter { width: min(58vw, 28cqh, 300px); }
-        /* The tempo readout lives in the knobs row (in the side
+        /* The tempo readout lives in the faders row (in the side
            column below the platter here), so nothing about the
            stacked layout can put it back over the record. */
         .sidecol { flex: 0 0 auto; width: 100%; flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; gap: 10px; padding: 10px 12px 8px; }
-        .knobs-row { gap: 8px; justify-content: space-between; padding-top: 2px; }
+        .faders-row { gap: 8px; padding-top: 2px; }
         .controls-top { gap: 8px; }
-        .knob { width: 58px; height: 58px; }
-        /* The LED box stays a touch shorter than the smaller knob
-           here too, offset by half the difference so their
-           vertical middles stay aligned. */
-        .bpm-display { height: 46px; margin-top: 6px; }
+        .bpm-display { height: 46px; }
       }
       .device-name {
         font-size: 11px; color: var(--wood-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
@@ -1315,20 +1322,26 @@
 
           <div class="sidecol">
           <div class="controls-top">
-          <div class="knobs-row">
-            <div class="volknob-wrap">
-              <div class="knob" id="volKnob" role="slider" tabindex="0" aria-label="Volume"
-                   aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-valuetext="50 percent">
-                <div class="knob-dial"><span class="knob-pointer"></span></div>
+          <div class="faders-row">
+            <div class="faders">
+              <div class="fader-block">
+                <div class="fader-head">
+                  <span class="vol-label">VOLUME</span>
+                  <span class="fader-val" id="volPct">50%</span>
+                </div>
+                <div class="fader-wrap">
+                  <input type="range" class="fader" id="volSlider" min="0" max="100" step="1" value="50" aria-label="Volume" />
+                </div>
               </div>
-              <span class="vol-label">VOLUME · <span id="volPct">50%</span></span>
-            </div>
-            <div class="volknob-wrap">
-              <div class="knob" id="seekKnob" role="slider" tabindex="0" aria-label="Seek through song"
-                   aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0 percent through song">
-                <div class="knob-dial"><span class="knob-pointer"></span></div>
+              <div class="fader-block">
+                <div class="fader-head">
+                  <span class="vol-label">SEEK</span>
+                  <span class="fader-val" id="seekPct">0%</span>
+                </div>
+                <div class="fader-wrap">
+                  <input type="range" class="fader" id="seekSlider" min="0" max="1000" step="1" value="0" aria-label="Seek through song" />
+                </div>
               </div>
-              <span class="vol-label">SEEK · <span id="seekPct">0%</span></span>
             </div>
             <div class="bpm-display" id="bpmDisplay" role="img" aria-label="Tempo unknown">
               <span class="bpm-label">Tempo</span>
@@ -1739,7 +1752,7 @@
               getOAuthToken: function (cb) {
                 ensureToken().then(function (ok) { if (ok && state.access) cb(state.access); });
               },
-              volume: Math.max(0, Math.min(1, state.volume / 100))
+              volume: Math.max(0, Math.min(1, taperVolume(state.volume) / 100))
             });
             state.sdkPlayer = player;
             player.addListener("ready", function (data) {
@@ -1818,7 +1831,7 @@
              playback moves to the phone, and its state events kept
              arriving with that retained track: claiming the slot
              unconditionally overwrote the phone's device id with
-             this one's, so the volume knob then set the idle
+             this one's, so the volume control then set the idle
              in-page player's volume — a call that succeeds, says
              nothing, and changes nothing the listener can hear. */
           if (!s.paused || !state.deviceId || state.deviceId === state.sdkDeviceId) {
@@ -1846,18 +1859,21 @@
              breaker in the playback_error listener counts. */
           if (!s.paused) state.sdkErrCount = 0;
           renderTrack();
-          /* Sync the dial from the in-page player only while it is
+          /* Sync the slider from the in-page player only while it is
              the active device: after playback moves to the phone,
              this player's stored volume is not the volume anyone is
              hearing, and letting it overwrite state.volume pointed
-             the dial (and the knob's next send) at the wrong device.
+             the slider (and the slider's next send) at the wrong device.
              volReportStale also turns away a reading that was in
              flight before the last send, which carries the pre-send
-             volume and would snap the dial straight back. */
+             volume and would snap the slider straight back. The
+             reading itself is in Spotify's tapered percent, so it
+             goes through untaperVolume before it becomes the
+             slider's 0-100. */
           if (state.sdkPlayer && !volDragging && state.deviceId === state.sdkDeviceId) {
             state.sdkPlayer.getVolume().then(function (v) {
               if (typeof v === "number" && !volDragging && !volReportStale(Math.round(v * 100))) {
-                state.volume = Math.round(v * 100);
+                state.volume = untaperVolume(Math.round(v * 100));
                 renderVolume();
               }
             }).catch(function () {});
@@ -1927,14 +1943,16 @@
               state.deviceName = j.device.name || "";
               /* Don't yank the volume out from under a drag in
                  progress: the poll would overwrite the value the
-                 user is turning toward with the device's old one,
-                 and the next pointer move would jump the dial. The
+                 user is sliding toward with the device's old one,
+                 and the next move would jump the slider. The
                  same goes for a reading that was already in flight
                  when a send went out: it carries the pre-send
                  volume, so volReportStale turns it away and the
-                 dial stays where the knob put it. */
+                 slider stays where the user put it. The reported
+                 percent is the device's own (tapered) value, so it
+                 is un-tapered back into slider units here. */
               if (!volDragging && typeof j.device.volume_percent === "number" && !volReportStale(j.device.volume_percent)) {
-                state.volume = j.device.volume_percent;
+                state.volume = untaperVolume(j.device.volume_percent);
               }
             }
             state.shuffle = !!j.shuffle_state;
@@ -2223,7 +2241,7 @@
           $("#shuffleBtn").classList.toggle("on", state.shuffle);
           $("#repeatBtn").classList.toggle("on", state.repeat !== "off");
           if (!volDragging) renderVolume();
-          if (!seekScrubbing) renderSeekKnob();
+          if (!seekScrubbing) renderSeekSlider();
         }
         /* ============ screen wake lock: keep the display on while playing ============
            While music is playing the screen should stay lit — the
@@ -2332,7 +2350,7 @@
           }
           if (!seekScrubbing) {
             $("#tCur").textContent = fmt(p);
-            renderSeekKnob();
+            renderSeekSlider();
           }
           $("#tDur").textContent = fmt(state.duration);
           var trEl = $("#tRemain");
@@ -2447,39 +2465,64 @@
           }).catch(function () {});
         });
 
-        /* ============ volume knob ============
-           Turn it by dragging round it (relative drag, so a tap never
-           jumps the volume), scroll on it, or focus it and use the
-           arrow / Page / Home / End keys. The dial sweeps -135deg to
-           +135deg for 0-100%. Turns are debounced, then sent to
-           whichever device is actually playing, by the route that
-           device really obeys: the in-page player's volume only
-           moves through the SDK's own setVolume (the Web API call
-           is accepted with a 204 but never applied to an SDK
-           device), and the phone app's through the Web API,
+        /* ============ volume fader ============
+           A horizontal DJ-style slider where the rotary knob used
+           to be: drag the cap along the slot, or focus it and use
+           the arrow / Page / Home / End keys (the native range
+           input handles those itself). Drags are debounced, then
+           sent to whichever device is actually playing, by the
+           route that device really obeys: the in-page player's
+           volume only moves through the SDK's own setVolume (the
+           Web API call is accepted with a 204 but never applied to
+           an SDK device), and the phone app's through the Web API,
            addressed to it. An API refusal is checked and says why,
            instead of being swallowed while the next poll quietly
-           snapped the dial back and the knob looked dead. */
-        var volKnob = $("#volKnob");
+           snapped the slider back and the control looked dead.
+
+           The slider itself reads a plain 0-100, but what is sent
+           to Spotify runs through an audio taper first. Loudness
+           is perceived logarithmically, so a linear percent spends
+           most of its audible change in the bottom half and the
+           top half barely moves the sound. taperVolume maps the
+           slider onto a 30 dB exponential curve — every equal
+           step along the slot is the same step in decibels, so
+           the top half of the travel is as audible as the bottom
+           half. Readings coming back from a device are in the
+           tapered percent, so untaperVolume maps them back into
+           slider units before they can move the cap. */
+        var volSlider = $("#volSlider");
         var volDebounce = null;
         var volDragging = false;
+        function taperVolume(v) {
+          v = Math.max(0, Math.min(100, v));
+          if (v <= 0) return 0;
+          if (v >= 100) return 100;
+          return Math.max(1, Math.round(100 * Math.pow(10, (v / 100 - 1) * 1.5)));
+        }
+        function untaperVolume(d) {
+          d = Math.max(0, Math.min(100, d));
+          if (d <= 0) return 0;
+          if (d >= 100) return 100;
+          return Math.max(0, Math.min(100, Math.round(100 * (1 + Math.log10(d / 100) / 1.5))));
+        }
         function renderVolume() {
           var v = Math.max(0, Math.min(100, Math.round(state.volume)));
-          volKnob.style.setProperty("--ang", (-135 + v * 2.7) + "deg");
-          volKnob.setAttribute("aria-valuenow", String(v));
-          volKnob.setAttribute("aria-valuetext", v + " percent");
+          if (!volDragging) volSlider.value = String(v);
+          volSlider.style.setProperty("--fill", v + "%");
+          volSlider.setAttribute("aria-valuetext", v + " percent");
           $("#volPct").textContent = v + "%";
         }
-        /* The value the last send asked for, and when it went out.
-           A poll or an SDK state event that was already in flight at
-           that moment can land just after it carrying the device's
-           OLD volume; without this guard that stale reading
-           overwrote state.volume and snapped the dial back to where
-           it started, so the knob looked like it had done nothing.
+        /* The value the last send asked for, in the device's own
+           (tapered) percent, and when it went out. A poll or an SDK
+           state event that was already in flight at that moment can
+           land just after it carrying the device's OLD volume;
+           without this guard that stale reading overwrote
+           state.volume and snapped the slider back to where it
+           started, so the fader looked like it had done nothing.
            A report that disagrees with a send less than ~2.5s old is
            ignored; a matching report, or any report after the
            window, is accepted as usual — turning the device's own
-           volume control still re-syncs the dial a moment later. */
+           volume control still re-syncs the slider a moment later. */
         function volReportStale(reported) {
           return state.volExpected !== null &&
             Date.now() - state.volSentAt < 2500 &&
@@ -2487,14 +2530,15 @@
         }
         function sendVolume() {
           if (!state.access) return;
-          state.volExpected = state.volume;
+          var devVol = taperVolume(state.volume);
+          state.volExpected = devVol;
           state.volSentAt = Date.now();
           /* When the in-page player is the device making the sound,
              set its volume through the SDK — and route on which
              device is active, not on the SDK's ready flag. The old
              check also demanded sdkReady, but a dropped SDK
              heartbeat can land a not_ready while this device is
-             still the one playing; every turn of the knob then fell
+             still the one playing; every move of the fader then fell
              through to the Web API call below, which Spotify
              accepts (204) yet never applies to a Web Playback SDK
              device, so the volume never moved and nothing said why.
@@ -2503,7 +2547,7 @@
              least say so out loud. */
           if (state.sdkPlayer && state.sdkDeviceId && state.deviceId === state.sdkDeviceId) {
             var res = null, threw = false;
-            try { res = state.sdkPlayer.setVolume(state.volume / 100); } catch (e) { threw = true; }
+            try { res = state.sdkPlayer.setVolume(devVol / 100); } catch (e) { threw = true; }
             if (threw) { sendVolumeViaApi(); return; }
             if (res && typeof res.catch === "function") {
               res.catch(function () { sendVolumeViaApi(); });
@@ -2513,14 +2557,14 @@
           sendVolumeViaApi();
         }
         function sendVolumeViaApi() {
-          var path = "/me/player/volume?volume_percent=" + state.volume +
+          var path = "/me/player/volume?volume_percent=" + taperVolume(state.volume) +
             (state.deviceId ? "&device_id=" + encodeURIComponent(state.deviceId) : "");
           api(path, { method: "PUT" }).then(function (r) {
             if (r && r.ok) return;
             if (r && r.status === 403) {
               toast("This device won't take volume from other apps — use its own volume controls.", 6000);
             } else if (r && r.status === 404) {
-              toast("No Spotify device is awake — open Spotify, start a track, then try the knob again.", 6000);
+              toast("No Spotify device is awake — open Spotify, start a track, then try the slider again.", 6000);
             } else {
               toast("Spotify didn't accept that volume change.", 5000);
             }
@@ -2538,79 +2582,48 @@
           clearTimeout(volDebounce);
           volDebounce = setTimeout(sendVolume, 220);
         }
-        function knobAngle(e) {
-          var r = volKnob.getBoundingClientRect();
-          var dx = e.clientX - (r.left + r.width / 2);
-          var dy = e.clientY - (r.top + r.height / 2);
-          var deg = Math.atan2(dy, dx) * 180 / Math.PI + 90;
-          if (deg > 180) deg -= 360;
-          return deg;
-        }
-        var lastKnobAng = null;
-        volKnob.addEventListener("pointerdown", function (e) {
+        /* While the cap is being dragged (or stepped with the
+           keyboard) volDragging holds the polls and SDK sync off
+           state.volume, exactly as it did for the knob: the input
+           event marks the start, the change event — which a range
+           input fires when the drag or key step settles — ends it
+           and sends the resting value at once, rather than leaving
+           it to the debounce timer. */
+        volSlider.addEventListener("pointerdown", function () { volDragging = true; });
+        volSlider.addEventListener("input", function () {
           volDragging = true;
-          lastKnobAng = knobAngle(e);
-          if (volKnob.setPointerCapture) { try { volKnob.setPointerCapture(e.pointerId); } catch (err) {} }
-          e.preventDefault();
+          setVolume(parseFloat(volSlider.value));
         });
-        volKnob.addEventListener("pointermove", function (e) {
-          if (!volDragging || lastKnobAng === null) return;
-          var a = knobAngle(e);
-          var d = a - lastKnobAng;
-          if (d > 180) d -= 360; else if (d < -180) d += 360;
-          lastKnobAng = a;
-          setVolume(state.volume + d / 2.7);
-        });
-        function endKnobDrag() {
-          var wasDragging = volDragging;
+        volSlider.addEventListener("change", function () {
           volDragging = false;
-          lastKnobAng = null;
-          /* Send the resting value the moment the knob is let go,
-             rather than leaving it to the debounce timer. */
-          if (wasDragging && state.access) {
+          renderVolume();
+          if (state.access) {
             clearTimeout(volDebounce);
             sendVolume();
           }
-        }
-        volKnob.addEventListener("pointerup", endKnobDrag);
-        volKnob.addEventListener("pointercancel", endKnobDrag);
-        volKnob.addEventListener("wheel", function (e) {
-          e.preventDefault();
-          setVolume(state.volume + (e.deltaY < 0 ? 4 : -4));
-        }, { passive: false });
-        volKnob.addEventListener("keydown", function (e) {
-          var step = null;
-          if (e.key === "ArrowUp" || e.key === "ArrowRight") step = 2;
-          else if (e.key === "ArrowDown" || e.key === "ArrowLeft") step = -2;
-          else if (e.key === "PageUp") step = 10;
-          else if (e.key === "PageDown") step = -10;
-          else if (e.key === "Home") { e.preventDefault(); setVolume(0); return; }
-          else if (e.key === "End") { e.preventDefault(); setVolume(100); return; }
-          else return;
-          e.preventDefault();
-          setVolume(state.volume + step);
         });
 
-        /* ============ seek knob ============
-           The volume knob's twin, so the volume knob doesn't sit
-           alone: same routed well, tick marks and brass pointer,
-           sweeping -135deg to +135deg for 0-100% through the song.
-           Turning it scrubs — the slider and the time readout follow
-           the turn, and the Spotify seek is sent when the drag ends
-           (wheel and key turns send once the turning settles). */
-        var seekKnob = $("#seekKnob");
-        var seekKnobDragging = false;
+        /* ============ seek fader ============
+           The volume fader's twin, so the volume fader doesn't sit
+           alone: same routed slot, tick marks and chunky cap,
+           sweeping the full slot for 0-100% through the song.
+           Dragging it scrubs — the song slider and the time
+           readout follow the drag, and the Spotify seek is sent
+           when the drag ends (keyboard steps send once the
+           stepping settles, through the same commit timer the
+           vinyl scrub uses). */
+        var seekSlider = $("#seekSlider");
         var seekScrubbing = false;
         var seekScrubPct = 0;
         var seekCommitTimer = null;
-        function renderSeekKnob() {
-          if (!seekKnob) return;
+        function renderSeekSlider() {
+          if (!seekSlider) return;
           var pct = seekScrubbing ? seekScrubPct
             : (state.duration ? (nowProgress() / state.duration) * 100 : 0);
           pct = Math.max(0, Math.min(100, pct));
-          seekKnob.style.setProperty("--ang", (-135 + pct * 2.7) + "deg");
-          seekKnob.setAttribute("aria-valuenow", String(Math.round(pct)));
-          seekKnob.setAttribute("aria-valuetext", Math.round(pct) + " percent through song");
+          if (!seekScrubbing) seekSlider.value = String(Math.round(pct * 10));
+          seekSlider.style.setProperty("--fill", pct + "%");
+          seekSlider.setAttribute("aria-valuetext", Math.round(pct) + " percent through song");
           var sp = $("#seekPct");
           if (sp) sp.textContent = Math.round(pct) + "%";
         }
@@ -2621,7 +2634,7 @@
           seekScrubbing = true;
           seekScrubPct = Math.max(0, Math.min(100, pct));
           state.seeking = true;
-          renderSeekKnob();
+          renderSeekSlider();
           var seek = $("#seek");
           seek.value = Math.round(seekScrubPct * 10);
           seek.style.setProperty("--fill", seekScrubPct + "%");
@@ -2631,12 +2644,12 @@
           clearTimeout(seekCommitTimer);
           seekScrubbing = false;
           state.seeking = false;
-          if (!state.duration) { renderSeekKnob(); return; }
+          if (!state.duration) { renderSeekSlider(); return; }
           var ms = Math.round((seekScrubPct / 100) * state.duration);
-          if (needConnection()) { renderSeekKnob(); return; }
+          if (needConnection()) { renderSeekSlider(); return; }
           state.baseProgress = ms;
           state.baseTs = Date.now();
-          renderSeekKnob();
+          renderSeekSlider();
           api("/me/player/seek?position_ms=" + ms, { method: "PUT" }).then(function () {
             setTimeout(poll, 600);
           }).catch(function () {});
@@ -2645,66 +2658,30 @@
           clearTimeout(seekCommitTimer);
           seekCommitTimer = setTimeout(commitSeek, 280);
         }
-        function seekKnobAngle(e) {
-          var r = seekKnob.getBoundingClientRect();
-          var dx = e.clientX - (r.left + r.width / 2);
-          var dy = e.clientY - (r.top + r.height / 2);
-          var deg = Math.atan2(dy, dx) * 180 / Math.PI + 90;
-          if (deg > 180) deg -= 360;
-          return deg;
-        }
-        var lastSeekAng = null;
-        seekKnob.addEventListener("pointerdown", function (e) {
-          seekKnobDragging = true;
-          if (!seekScrubbing) seekScrubPct = currentSeekPct();
-          lastSeekAng = seekKnobAngle(e);
-          if (seekKnob.setPointerCapture) { try { seekKnob.setPointerCapture(e.pointerId); } catch (err) {} }
-          e.preventDefault();
+        /* Dragging the cap previews the scrub on the song slider
+           and the time readout; the range input's change event —
+           fired when the drag ends — commits the seek to Spotify.
+           Keyboard steps fire input with no drag around them, so
+           those go through the settle timer instead; the pointer
+           flag keeps that timer from committing mid-drag while
+           the cap is simply held still. */
+        var seekSliderPointer = false;
+        seekSlider.addEventListener("pointerdown", function () { seekSliderPointer = true; });
+        seekSlider.addEventListener("input", function () {
+          if (!state.duration) { renderSeekSlider(); return; }
+          previewSeek(parseFloat(seekSlider.value) / 10);
+          if (!seekSliderPointer) scheduleSeekCommit();
         });
-        seekKnob.addEventListener("pointermove", function (e) {
-          if (!seekKnobDragging || lastSeekAng === null || !state.duration) return;
-          var a = seekKnobAngle(e);
-          var d = a - lastSeekAng;
-          if (d > 180) d -= 360; else if (d < -180) d += 360;
-          lastSeekAng = a;
-          previewSeek(seekScrubPct + d / 2.7);
-        });
-        function endSeekDrag() {
-          if (!seekKnobDragging) return;
-          seekKnobDragging = false;
-          lastSeekAng = null;
+        seekSlider.addEventListener("change", function () {
+          seekSliderPointer = false;
           if (seekScrubbing) commitSeek(); else state.seeking = false;
-        }
-        seekKnob.addEventListener("pointerup", endSeekDrag);
-        seekKnob.addEventListener("pointercancel", endSeekDrag);
-        seekKnob.addEventListener("wheel", function (e) {
-          e.preventDefault();
-          if (!state.duration) return;
-          if (!seekScrubbing) seekScrubPct = currentSeekPct();
-          previewSeek(seekScrubPct + (e.deltaY < 0 ? 3 : -3));
-          scheduleSeekCommit();
-        }, { passive: false });
-        seekKnob.addEventListener("keydown", function (e) {
-          if (!state.duration) return;
-          var ms = null;
-          if (e.key === "ArrowUp" || e.key === "ArrowRight") ms = 5000;
-          else if (e.key === "ArrowDown" || e.key === "ArrowLeft") ms = -5000;
-          else if (e.key === "PageUp") ms = 30000;
-          else if (e.key === "PageDown") ms = -30000;
-          else if (e.key === "Home") { e.preventDefault(); previewSeek(0); scheduleSeekCommit(); return; }
-          else if (e.key === "End") { e.preventDefault(); previewSeek(100); scheduleSeekCommit(); return; }
-          else return;
-          e.preventDefault();
-          if (!seekScrubbing) seekScrubPct = currentSeekPct();
-          previewSeek(seekScrubPct + (ms / state.duration) * 100);
-          scheduleSeekCommit();
         });
 
         /* ============ spin the vinyl to scrub ============
            Grab the record and turn it: the drag angle becomes a
            scrub through the song (one full turn ≈ 45 seconds),
-           previewed on the slider / time / seek knob through the
-           same machinery the seek knob uses, and committed to
+           previewed on the slider / time / seek fader through the
+           same machinery the seek fader uses, and committed to
            Spotify on release. The vinyl has touch-action: none and
            captures the pointer, so the gesture is locked to the
            record — the browser never reads it as a back swipe.
@@ -3982,7 +3959,7 @@
         /* ============ tempo (BPM) LED on the deck ============
            The current track's tempo, fetched once per track change
            (poll and SDK paths both call fetchTempo) and shown on the
-           little red LED in the knobs row. Spotify itself no longer
+           little red LED in the faders row. Spotify itself no longer
            serves it to this app: /audio-features has answered 403 to
            every app that wasn't in extended quota mode by 27 Nov
            2024, and there is no Spotify replacement endpoint — which
@@ -4946,7 +4923,7 @@
           syncClientIdUI();
           applyPosture();
           renderVolume();
-          renderSeekKnob();
+          renderSeekSlider();
           renderCrate();
           var params = new URLSearchParams(window.location.search);
           var code = params.get("code");
