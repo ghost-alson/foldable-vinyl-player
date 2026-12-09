@@ -376,9 +376,20 @@
       #posterAlbum { margin: 4px 0 0; font-size: 13.5px; font-weight: 600; color: var(--muted); }
       #posterAlbum:empty, #posterArtist:empty { display: none; }
 
-      /* ---------- equaliser strip along the top half's bottom edge ---------- */
+      /* ---------- equaliser strip along the top half's bottom edge ----------
+         The bars are coloured from the album art: --eq-1/--eq-2 are
+         mirrored from the vinyl's --vinyl-1/--vinyl-2 whenever a
+         pressing is painted (see syncEqColors), and each bar's own
+         background, set by the script, ramps from the first colour
+         at the left of the strip to the second at the right. The
+         bars are kept faint on purpose — about half the presence
+         the old fixed-brass strip had. The .eq-sweep child is the
+         soft glow that travels left to right across the strip on
+         each beat; the script drives its left and opacity per
+         frame, and its colour comes from --eq-2 as well. */
       .eq { position: absolute; left: 20px; right: 20px; bottom: 3px; height: 16px; display: flex; align-items: flex-end; gap: 2px; pointer-events: none; z-index: 3; }
-      .eq span { flex: 1 1 0; height: 3px; min-height: 2px; border-radius: 1px; background: var(--brass); opacity: 0.4; }
+      .eq span { flex: 1 1 0; height: 3px; min-height: 2px; border-radius: 1px; opacity: 0.2; }
+      .eq-sweep { position: absolute; top: -3px; bottom: -3px; left: 0; width: 36%; transform: translateX(-50%); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--eq-2, #877e6a) 55%, transparent), transparent); opacity: 0; }
       body.disconnected .eq { display: none; }
 
       /* ---------- album art zoom (long-press) ---------- */
@@ -1609,7 +1620,7 @@
           refresh: LS.get("vp_refresh") || "",
           expiresAt: parseInt(LS.get("vp_expires") || "0", 10),
           trackId: null, trackUri: "", title: "", artist: "", artistNames: [], album: "", albumId: "", albumUri: "", art: "",
-          bpm: null, bpmFor: null,
+          bpm: null, bpmFor: null, energy: null, dance: null,
           duration: 0, baseProgress: 0, baseTs: 0,
           playing: false, deviceId: null, deviceName: "",
           shuffle: false, repeat: "off", volume: 50,
@@ -2061,7 +2072,7 @@
           state.artist = "Tap play — the music starts right here";
           state.artistNames = [];
           state.album = ""; state.art = ""; state.albumId = ""; state.albumUri = ""; state.trackUri = "";
-          state.bpm = null; state.bpmFor = null; renderBpm();
+          state.bpm = null; state.bpmFor = null; state.energy = null; state.dance = null; renderBpm();
           closeTracklist();
           state.lines = []; state.lineIdx = -2; state.lyricsFor = null;
           state.lyricsState = "none"; state.lyricsTries = 0;
@@ -3184,10 +3195,29 @@
           vinylEl.style.removeProperty("--vinyl-1");
           vinylEl.style.removeProperty("--vinyl-2");
           vinylEl.style.removeProperty("--vinyl-angle");
+          syncEqColors(null);
           var discEl = $("#disc");
           if (discEl) discEl.setAttribute("data-design", "plain");
           var gl = $("#glow");
           if (gl) gl.style.removeProperty("--glow-c");
+        }
+        /* Mirror the platter pressing's two colours onto the
+           equaliser strip as --eq-1/--eq-2, so its bars and its
+           beat sweep wear the album's colours too. A null look
+           clears them back to the strip's neutral fallbacks. Only
+           the platter's record drives this (see paintVinylEl) — a
+           crate vinyl carried past on a fingertip must not
+           recolour the strip mid-drag. */
+        function syncEqColors(look) {
+          var eq = $("#eq");
+          if (!eq) return;
+          if (!look) {
+            eq.style.removeProperty("--eq-1");
+            eq.style.removeProperty("--eq-2");
+            return;
+          }
+          eq.style.setProperty("--eq-1", look.c1);
+          eq.style.setProperty("--eq-2", look.c2);
         }
         /* Sample a loaded cover image into the pressing the
            turntable gives that song: the glow tint, the two groove
@@ -3302,6 +3332,7 @@
            platter's record and for the crate's carried vinyl alike. */
         function paintVinylEl(el, discEl, look) {
           if (!el) return;
+          if (el === vinylEl) syncEqColors(look);
           if (!look) {
             el.style.removeProperty("--vinyl-1");
             el.style.removeProperty("--vinyl-2");
@@ -4312,7 +4343,9 @@
            case it ever answers again. If neither has the track, the
            LED just rests on "---" — no guess is ever shown. Results
            are cached per track for the session, so skipping back to
-           a song shows its tempo instantly. */
+           a song shows its tempo instantly. The same fetch also
+           brings back the track's energy and danceability, which
+           shape the equaliser strip's per-song silhouette. */
         function parseSpotifyId(uri) {
           if (!uri) return "";
           var parts = String(uri).split(":");
@@ -4363,15 +4396,24 @@
             disp.setAttribute("aria-label", has ? "Tempo " + String(Math.round(state.bpm)) + " beats per minute" : "Tempo unknown");
           }
         }
-        var tempoCache = {};
+        /* Session cache of audio features per track: tempo for
+           the LED, energy and danceability for the equaliser
+           strip's shape. */
+        var featCache = {};
+        function featNum(v) { return typeof v === "number" && isFinite(v) ? v : null; }
         function fetchTempo(trackId) {
-          if (!trackId) { state.bpm = null; state.bpmFor = null; renderBpm(); return; }
+          if (!trackId) { state.bpm = null; state.bpmFor = null; state.energy = null; state.dance = null; renderBpm(); return; }
           if (state.bpmFor === trackId) { renderBpm(); return; }
           state.bpmFor = trackId;
           state.bpm = null;
+          state.energy = null;
+          state.dance = null;
           renderBpm();
-          if (typeof tempoCache[trackId] === "number") {
-            state.bpm = tempoCache[trackId];
+          var cached = featCache[trackId];
+          if (cached) {
+            state.bpm = cached.tempo;
+            state.energy = cached.energy;
+            state.dance = cached.dance;
             renderBpm();
             return;
           }
@@ -4382,28 +4424,38 @@
           fetch("https://api.reccobeats.com/v1/audio-features?ids=" + encodeURIComponent(trackId), { headers: { Accept: "application/json" } })
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (j) {
-              var t = null;
+              var f = null;
               if (j && j.content && j.content.length) {
+                var pick = null;
                 for (var i = 0; i < j.content.length; i++) {
                   var c = j.content[i];
-                  if (c && typeof c.tempo === "number" && c.tempo > 0 && c.href && c.href.indexOf(trackId) !== -1) { t = c.tempo; break; }
+                  if (c && typeof c.tempo === "number" && c.tempo > 0 && c.href && c.href.indexOf(trackId) !== -1) { pick = c; break; }
                 }
-                if (t === null && typeof j.content[0].tempo === "number" && j.content[0].tempo > 0) t = j.content[0].tempo;
+                if (!pick && typeof j.content[0].tempo === "number" && j.content[0].tempo > 0) pick = j.content[0];
+                if (pick) f = { tempo: pick.tempo, energy: featNum(pick.energy), dance: featNum(pick.danceability) };
               }
-              return t;
+              return f;
             })
             .catch(function () { return null; })
-            .then(function (t) {
-              if (typeof t === "number") return t;
+            .then(function (f) {
+              if (f) return f;
               if (!state.access) return null;
               return api("/audio-features/" + encodeURIComponent(trackId))
                 .then(function (r) { return r.ok ? r.json() : null; })
-                .then(function (j) { return j && typeof j.tempo === "number" && j.tempo > 0 ? j.tempo : null; })
+                .then(function (j) {
+                  if (!j || typeof j.tempo !== "number" || j.tempo <= 0) return null;
+                  return { tempo: j.tempo, energy: featNum(j.energy), dance: featNum(j.danceability) };
+                })
                 .catch(function () { return null; });
             })
-            .then(function (t) {
+            .then(function (f) {
               if (state.bpmFor !== trackId) return;
-              if (typeof t === "number" && t > 0) { state.bpm = t; tempoCache[trackId] = t; }
+              if (f) {
+                state.bpm = f.tempo;
+                state.energy = f.energy;
+                state.dance = f.dance;
+                featCache[trackId] = f;
+              }
               renderBpm();
             })
             .catch(function () { if (state.bpmFor === trackId) renderBpm(); });
@@ -4623,33 +4675,110 @@
         $("#artZoom").addEventListener("click", function () { this.classList.remove("open"); });
 
         /* ============ equaliser strip ============
-           A thin row of bars along the top half's bottom edge,
-           easing toward gentle sine-driven heights while music
-           plays and settling flat when it stops. */
-        var eqBars = [], eqHeights = [];
+           A thin row of 26 bars along the top half's bottom edge,
+           shaped per song from that track's real ReccoBeats energy
+           and danceability (fetched alongside the tempo — see
+           fetchTempo): overall height follows energy, the
+           variation across the bars follows danceability, so every
+           song gets its own silhouette, reshaping on each track
+           change. When ReccoBeats has no data for a track, the
+           shape falls back to the gentle sine profile the strip
+           always used. While music plays, the bars breathe gently
+           at the track's tempo and a soft glow sweeps left to
+           right across the strip on each beat; paused or stopped,
+           the bars settle flat and the sweep hides. The colours
+           come from the album art via --eq-1/--eq-2 (mirrored from
+           the vinyl's colours by syncEqColors). Decoration only:
+           pointer-events none in the CSS, aria-hidden in the
+           markup, never wired to seek or volume, and frozen under
+           prefers-reduced-motion. */
+        var EQ_BARS = 26;
+        var eqBars = [], eqHeights = [], eqShape = [], eqSweepEl = null;
+        var eqShapeKey = "";
         (function buildEq() {
           var eq = $("#eq");
           if (!eq) return;
-          for (var i = 0; i < 26; i++) {
+          for (var i = 0; i < EQ_BARS; i++) {
             var s = document.createElement("span");
+            /* Each bar's colour ramps from the first album colour
+               at the left of the strip to the second at the right;
+               the mix percentages are fixed per bar, the colours
+               themselves follow --eq-1/--eq-2 live. */
+            var pct = Math.round((i / (EQ_BARS - 1)) * 100);
+            s.style.background = "color-mix(in srgb, var(--eq-1, #a79d88) " + (100 - pct) + "%, var(--eq-2, #877e6a) " + pct + "%)";
             eq.appendChild(s);
             eqBars.push(s);
             eqHeights.push(2);
+            eqShape.push(2);
           }
+          eqSweepEl = document.createElement("div");
+          eqSweepEl.className = "eq-sweep";
+          eq.appendChild(eqSweepEl);
         })();
+        function eqClamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+        /* FNV-1a hash of the track id, seeding the per-song
+           pattern so a song's silhouette is the same every time
+           it plays. */
+        function eqSeed(str) {
+          var h = 2166136261;
+          for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+          return h >>> 0;
+        }
+        function eqBuildShape() {
+          var key = (state.trackId || "") + "|" + state.energy + "|" + state.dance;
+          if (key === eqShapeKey) return;
+          eqShapeKey = key;
+          var i, v;
+          if (typeof state.energy !== "number" || typeof state.dance !== "number") {
+            /* No ReccoBeats data for this track: the old gentle
+               sine profile. */
+            for (i = 0; i < EQ_BARS; i++) {
+              v = Math.sin(i * 0.7) * 0.5 + Math.sin(i * 1.3) * 0.3 + Math.sin(i * 0.23) * 0.2;
+              eqShape[i] = 3 + Math.max(0, v) * 11;
+            }
+            return;
+          }
+          var seed = eqSeed(state.trackId || "");
+          var p1 = (seed % 628) / 100;
+          var p2 = ((seed >> 8) % 628) / 100;
+          var p3 = ((seed >> 16) % 628) / 100;
+          /* Overall height follows energy; how far each bar strays
+             from the middle follows danceability. */
+          var ceiling = 0.3 + 0.7 * eqClamp01(state.energy);
+          var spread = 0.1 + 0.9 * eqClamp01(state.dance);
+          for (i = 0; i < EQ_BARS; i++) {
+            var pat = 0.5 + 0.27 * Math.sin(i * 0.85 + p1) + 0.15 * Math.sin(i * 1.9 + p2) + 0.11 * Math.sin(i * 0.31 + p3);
+            var level = 0.5 + (eqClamp01(pat) - 0.5) * spread;
+            eqShape[i] = 2 + 14 * ceiling * level;
+          }
+        }
         var eqReduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
         function eqLoop(ts) {
           requestAnimationFrame(eqLoop);
           if (eqReduced || !eqBars.length) return;
-          var t = ts * 0.001;
+          eqBuildShape();
+          var bpm = typeof state.bpm === "number" && state.bpm > 0 ? state.bpm : 72;
+          var beats = ts * 0.001 * bpm / 60;
+          /* One soft swell per beat: the bars breathe at the
+             track's tempo rather than dancing on random sines. */
+          var pulse = 0.5 - 0.5 * Math.cos(beats * Math.PI * 2);
+          var breath = 0.86 + 0.14 * pulse;
           for (var i = 0; i < eqBars.length; i++) {
             var target = 2;
-            if (state.playing) {
-              var v = Math.sin(t * 2.1 + i * 0.7) * 0.5 + Math.sin(t * 3.7 + i * 1.3) * 0.3 + Math.sin(t * 0.9 + i * 0.23) * 0.2;
-              target = 3 + Math.max(0, v) * 11;
-            }
+            if (state.playing) target = Math.max(2, eqShape[i] * breath);
             eqHeights[i] += (target - eqHeights[i]) * 0.18;
             eqBars[i].style.height = eqHeights[i].toFixed(1) + "px";
+          }
+          if (eqSweepEl) {
+            if (state.playing) {
+              /* The glow crosses the strip once per beat, fading
+                 in and out at the edges. */
+              var ph = beats - Math.floor(beats);
+              eqSweepEl.style.left = (ph * 100).toFixed(2) + "%";
+              eqSweepEl.style.opacity = (Math.sin(ph * Math.PI) * 0.55).toFixed(3);
+            } else {
+              eqSweepEl.style.opacity = "0";
+            }
           }
         }
         requestAnimationFrame(eqLoop);
