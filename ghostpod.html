@@ -47,27 +47,42 @@
       * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
       html, body { margin: 0; padding: 0; height: 100%; }
       body {
-        background: var(--page);
-        font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-        color: var(--ink);
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        min-height: 100dvh;
-        overflow: hidden;
-      }
-      /* The device: sized for the Fold 8 outer screen (10:16). */
-      .device {
-        position: relative;
-        width: min(94vw, 420px, (100dvh - 96px) * 0.635);
-        aspect-ratio: 10 / 15.75;
-        border-radius: 46px;
-        padding: 26px 24px 30px;
+        /* Full-bleed: the body IS the Space Gray device — no page
+           background bands above or below the player, in any mode. */
         background:
           repeating-linear-gradient(90deg, rgba(255,255,255,0.05) 0 1px, rgba(0,0,0,0.03) 1px 3px),
           linear-gradient(160deg, var(--body-1), var(--body-2) 30%, var(--body-3) 62%, var(--body-4) 82%, var(--body-5));
-        box-shadow: 0 24px 60px rgba(0,0,0,0.45), inset 0 1px 1px rgba(255,255,255,0.55), inset 0 -2px 6px rgba(0,0,0,0.35);
+        font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+        color: var(--ink);
+        min-height: 100vh;
+        min-height: 100svh;
+        min-height: 100dvh;
+        overflow: hidden;
+        overscroll-behavior: none;
+      }
+      /* The device IS the screen: fixed to the viewport, edge to
+         edge, at any size — Fold 8 outer screen (10:16) or anything
+         else. No max-width, no aspect-ratio cap, no rounded frame,
+         no caption gap below it. The internal layout (LCD top,
+         wheel below) flexes to fill the height. */
+      .device {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        width: 100%;
+        height: 100vh;
+        height: 100svh;
+        height: 100dvh;
+        border-radius: 0;
+        padding:
+          calc(26px + env(safe-area-inset-top, 0px))
+          calc(24px + env(safe-area-inset-right, 0px))
+          calc(30px + env(safe-area-inset-bottom, 0px))
+          calc(24px + env(safe-area-inset-left, 0px));
+        background:
+          repeating-linear-gradient(90deg, rgba(255,255,255,0.05) 0 1px, rgba(0,0,0,0.03) 1px 3px),
+          linear-gradient(160deg, var(--body-1), var(--body-2) 30%, var(--body-3) 62%, var(--body-4) 82%, var(--body-5));
+        box-shadow: inset 0 1px 1px rgba(255,255,255,0.55), inset 0 -2px 6px rgba(0,0,0,0.35);
         display: flex;
         flex-direction: column;
       }
@@ -75,7 +90,7 @@
       .device::before, .device::after {
         content: "";
         position: absolute;
-        top: -2px;
+        top: 6px;
         width: 34px;
         height: 5px;
         border-radius: 3px;
@@ -187,7 +202,7 @@
       .wheel-zone { flex: 1; display: flex; align-items: center; justify-content: center; padding-top: 18px; }
       .wheel-ring {
         position: relative;
-        width: min(78%, 300px);
+        width: min(82%, 48dvh);
         aspect-ratio: 1;
         border-radius: 50%;
         background: radial-gradient(circle at 50% 38%, var(--wheel-1), var(--wheel-2) 75%);
@@ -242,18 +257,17 @@
         letter-spacing: 0.5px;
       }
       .wheel-centre:active { filter: brightness(0.92); }
+      /* The caption used to sit below the device and forced the
+         old sizing to leave a gap for it. It is hidden now: the
+         element stays in the DOM (setConnectedUI still writes its
+         status text) but reserves no space on screen. */
       .caption {
-        margin-top: 14px;
-        font-size: 12.5px;
-        color: #6d767d;
-        text-align: center;
-        max-width: 420px;
-        padding: 0 16px;
+        display: none;
       }
       #toast {
         position: fixed;
         left: 50%;
-        bottom: 26px;
+        bottom: calc(26px + env(safe-area-inset-bottom, 0px));
         transform: translateX(-50%) translateY(20px);
         background: rgba(20, 24, 27, 0.92);
         color: #fff;
@@ -312,6 +326,39 @@
           toast._timer = setTimeout(function () { t.classList.remove("show"); }, ms || 4200);
         }
         function haptic() { try { if (navigator.vibrate) navigator.vibrate(2); } catch (e) {} }
+
+        /* ============ full screen: fill the screen edge to edge ============
+           The CSS above already makes the player full-bleed. On top
+           of that, ask the browser for real fullscreen on the first
+           tap, and re-arm after the user exits, so the next tap
+           re-enters. A denied or unsupported request is swallowed
+           silently and the tap still does its normal job — fullscreen
+           never blocks the wheel or a button. */
+        var fsArmed = true;
+        function tryFullscreen() {
+          if (!fsArmed || document.fullscreenElement || document.webkitFullscreenElement) return;
+          fsArmed = false;
+          try {
+            var el = document.documentElement;
+            var req = el.requestFullscreen ? el.requestFullscreen()
+              : el.webkitRequestFullscreen ? el.webkitRequestFullscreen()
+              : null;
+            if (req && typeof req.catch === "function") {
+              req.catch(function () { fsArmed = true; });
+            } else {
+              setTimeout(function () {
+                if (!document.fullscreenElement && !document.webkitFullscreenElement) fsArmed = true;
+              }, 1000);
+            }
+          } catch (e) { fsArmed = true; }
+        }
+        document.addEventListener("fullscreenchange", function () {
+          if (!document.fullscreenElement) fsArmed = true;
+        });
+        document.addEventListener("webkitfullscreenchange", function () {
+          if (!document.webkitFullscreenElement) fsArmed = true;
+        });
+        document.addEventListener("pointerdown", tryFullscreen);
 
         /* ============ Spotify sign-in: shared with the Vinyl Player ============
            GhostPod lives in the SAME repo / GitHub Pages origin as the
