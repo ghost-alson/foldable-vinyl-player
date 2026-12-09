@@ -524,6 +524,18 @@
       .mini-card:not(:first-child) { margin-left: -7%; }
       .mini-card:active { cursor: grabbing; }
       .mini-card.drag-src { opacity: 0.45; }
+      /* Deal-in: a freshly dealt card rises up into the crate from
+         below, fading in as it comes. renderCrate adds .deal-in
+         (with an inline animation-delay of 80ms per position) only
+         when the dealt set actually changed, so cards already in
+         place never replay it. Quick on purpose — 0.35s — so a
+         deal feels dealt, not waited on. */
+      @keyframes crateDealIn {
+        from { transform: translateY(55%); opacity: 0; }
+        to { transform: translateY(0); opacity: 1; }
+      }
+      .mini-card.deal-in { animation: crateDealIn .35s cubic-bezier(.22, .9, .3, 1) both; }
+      @media (prefers-reduced-motion: reduce) { .mini-card.deal-in { animation: none; } }
       .mini-card img {
         position: absolute; inset: 0; width: 100%; height: 100%;
         object-fit: cover; display: block; pointer-events: none;
@@ -4041,11 +4053,22 @@
           state.milgramPending = false;
           dealMilgramFromPool();
         }
+        /* The pick ids the crate last rendered, in order. A render
+           whose picks differ from these is a fresh deal — the dice,
+           the artist button, the M button or an automatic re-deal —
+           and its cards rise in with the .deal-in animation. A
+           render of the same picks (a loading-state refresh, a
+           track change that didn't re-deal) rebuilds the same cards
+           standing still, so nothing already in place replays. */
+        var crateRenderedIds = "";
         function renderCrate() {
           var box = $("#crateRecords");
           var note = $("#crateNote");
           if (!box || !note) return;
           box.innerHTML = "";
+          var ids = state.cratePicks.map(function (p) { return p.id; }).join(",");
+          var freshDeal = !!ids && ids !== crateRenderedIds;
+          crateRenderedIds = ids;
           if (!state.cratePicks.length) {
             note.hidden = false;
             note.textContent = state.crateLoading
@@ -4058,9 +4081,13 @@
             return;
           }
           note.hidden = true;
-          state.cratePicks.forEach(function (track) {
+          state.cratePicks.forEach(function (track, idx) {
             var card = document.createElement("div");
             card.className = "mini-card";
+            if (freshDeal) {
+              card.classList.add("deal-in");
+              card.style.animationDelay = (idx * 80) + "ms";
+            }
             card.setAttribute("role", "button");
             card.setAttribute("tabindex", "0");
             card.setAttribute("aria-label", "Play " + track.title + (track.artist ? " by " + track.artist : "") + " — drag onto the vinyl or tap");
