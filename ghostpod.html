@@ -1,0 +1,1198 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#3a3b3f" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" href="data:," />
+    <title>GhostPod</title>
+    <script>
+      /* Spotify Web Playback SDK: the ready callback is stubbed here,
+         before the SDK script can arrive, and resolved into a promise
+         the main script awaits when it builds the in-page player. */
+      window.__sdkReadyPromise = new Promise(function (resolve) { window.__sdkReadyResolve = resolve; });
+      window.onSpotifyWebPlaybackSDKReady = function () { if (window.__sdkReadyResolve) window.__sdkReadyResolve(); };
+    </script>
+    <script src="https://sdk.scdn.co/spotify-player.js" async></script>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --page: #dcdce0;
+        --body-1: #a7a9ae;
+        --body-2: #8e9096;
+        --body-3: #6e7076;
+        --body-4: #7c7e84;
+        --body-5: #55575c;
+        --bezel: #0b0b0d;
+        --lcd-1: #f7f9fa;
+        --lcd-2: #dde4e7;
+        --ink: #14181b;
+        --dim: #6d767d;
+        --line: #b9c2c7;
+        --sel-1: #64bcf8;
+        --sel-2: #1668cf;
+        --wheel-1: #2e2e33;
+        --wheel-2: #17171a;
+        --wheel-ink: #cfcfd4;
+        --centre-1: #9a9ca1;
+        --centre-2: #63656a;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root { --page: #101012; }
+      }
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+      html, body { margin: 0; padding: 0; height: 100%; }
+      body {
+        background: var(--page);
+        font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+        color: var(--ink);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 100dvh;
+        overflow: hidden;
+      }
+      /* The device: sized for the Fold 8 outer screen (10:16). */
+      .device {
+        position: relative;
+        width: min(94vw, 420px, (100dvh - 96px) * 0.635);
+        aspect-ratio: 10 / 15.75;
+        border-radius: 46px;
+        padding: 26px 24px 30px;
+        background:
+          repeating-linear-gradient(90deg, rgba(255,255,255,0.05) 0 1px, rgba(0,0,0,0.03) 1px 3px),
+          linear-gradient(160deg, var(--body-1), var(--body-2) 30%, var(--body-3) 62%, var(--body-4) 82%, var(--body-5));
+        box-shadow: 0 24px 60px rgba(0,0,0,0.45), inset 0 1px 1px rgba(255,255,255,0.55), inset 0 -2px 6px rgba(0,0,0,0.35);
+        display: flex;
+        flex-direction: column;
+      }
+      /* Hold-switch hint on the top edge. */
+      .device::before, .device::after {
+        content: "";
+        position: absolute;
+        top: -2px;
+        width: 34px;
+        height: 5px;
+        border-radius: 3px;
+        background: #3c3d41;
+      }
+      .device::before { left: 26%; }
+      .device::after { right: 26%; width: 22px; background: #2c2d30; }
+      .lcd-wrap {
+        flex: 0 0 43.5%;
+        background: var(--bezel);
+        border-radius: 14px;
+        padding: 10px;
+        box-shadow: inset 0 2px 8px rgba(0,0,0,0.8);
+      }
+      .lcd {
+        width: 100%;
+        height: 100%;
+        border-radius: 6px;
+        background: linear-gradient(180deg, var(--lcd-1), var(--lcd-2));
+        color: var(--ink);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        position: relative;
+      }
+      .lcd-head {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 7px 10px 5px;
+        border-bottom: 1px solid var(--line);
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: 0.2px;
+      }
+      .lcd-head .glyph { width: 22px; text-align: center; font-size: 13px; }
+      .lcd-head .dot {
+        width: 9px; height: 9px; border-radius: 50%;
+        background: #b9bec2; display: inline-block;
+      }
+      .lcd-head .dot.on { background: #1db954; box-shadow: 0 0 5px rgba(29,185,84,0.8); }
+      .lcd-body { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+      .rows {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        scrollbar-width: none;
+        position: relative;
+      }
+      .rows::-webkit-scrollbar { display: none; }
+      .row {
+        display: block;
+        width: 100%;
+        text-align: left;
+        background: none;
+        border: 0;
+        padding: 7px 10px;
+        font: inherit;
+        font-size: 15.5px;
+        color: var(--ink);
+        border-bottom: 1px solid rgba(185,194,199,0.55);
+        cursor: pointer;
+      }
+      .row .sub { display: block; font-size: 12.5px; color: var(--dim); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .row .dur { float: right; font-size: 13px; color: var(--dim); margin-top: 2px; }
+      .row.sel { background: linear-gradient(180deg, var(--sel-1), var(--sel-2)); color: #fff; }
+      .row.sel .sub, .row.sel .dur { color: rgba(255,255,255,0.85); }
+      .row .chev { float: right; color: var(--dim); }
+      .row.sel .chev { color: #fff; }
+      .rail {
+        position: absolute;
+        top: 0; right: 2px; bottom: 0;
+        width: 4px;
+        pointer-events: none;
+      }
+      .rail .thumb {
+        position: absolute;
+        right: 0;
+        width: 4px;
+        border-radius: 2px;
+        background: rgba(20,24,27,0.45);
+      }
+      /* Now Playing */
+      .np { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 12px 10px; }
+      .np-count { font-size: 12.5px; color: var(--dim); }
+      .np-main { display: flex; gap: 10px; margin-top: 6px; min-height: 0; flex: 1; }
+      .np-art {
+        width: 42%;
+        aspect-ratio: 1;
+        align-self: flex-start;
+        border-radius: 4px;
+        background: #c9d0d3;
+        object-fit: cover;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+      }
+      .np-art.empty { display: flex; align-items: center; justify-content: center; font-size: 30px; color: #8a9499; }
+      .np-info { flex: 1; min-width: 0; }
+      .np-title { font-size: 16.5px; font-weight: 700; line-height: 1.2; word-break: break-word; }
+      .np-artist { font-size: 14px; margin-top: 3px; color: #2a3134; word-break: break-word; }
+      .np-album { font-size: 13px; margin-top: 2px; color: var(--dim); word-break: break-word; }
+      .np-progress, .np-volume { margin-top: auto; padding-top: 8px; }
+      .np-times { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--dim); }
+      .bar { height: 5px; border-radius: 3px; background: #b9c2c7; margin: 4px 0 2px; overflow: hidden; }
+      .bar i { display: block; height: 100%; background: var(--ink); width: 0%; }
+      .np-hint { font-size: 12px; color: var(--dim); text-align: center; padding: 6px 10px 0; }
+      /* Click wheel */
+      .wheel-zone { flex: 1; display: flex; align-items: center; justify-content: center; padding-top: 18px; }
+      .wheel-ring {
+        position: relative;
+        width: min(78%, 300px);
+        aspect-ratio: 1;
+        border-radius: 50%;
+        background: radial-gradient(circle at 50% 38%, var(--wheel-1), var(--wheel-2) 75%);
+        box-shadow: 0 10px 22px rgba(0,0,0,0.45), inset 0 1px 1px rgba(255,255,255,0.25), inset 0 -3px 8px rgba(0,0,0,0.6);
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        cursor: pointer;
+      }
+      .orbit {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        pointer-events: none;
+      }
+      .orbit .dimple {
+        position: absolute;
+        left: 50%; top: 7%;
+        width: 10px; height: 10px;
+        margin-left: -5px;
+        border-radius: 50%;
+        background: rgba(255,255,255,0.28);
+        box-shadow: inset 0 1px 2px rgba(0,0,0,0.5);
+      }
+      .wheel-label {
+        position: absolute;
+        color: var(--wheel-ink);
+        font-size: 12.5px;
+        font-weight: 700;
+        letter-spacing: 0.6px;
+        pointer-events: none;
+        text-align: center;
+      }
+      .wheel-label.menu { top: 7%; left: 0; right: 0; }
+      .wheel-label.prev { left: 6%; top: 50%; transform: translateY(-50%); font-size: 15px; }
+      .wheel-label.next { right: 6%; top: 50%; transform: translateY(-50%); font-size: 15px; }
+      .wheel-label.play { bottom: 6%; left: 0; right: 0; font-size: 14px; }
+      .wheel-centre {
+        position: absolute;
+        left: 50%; top: 50%;
+        width: 39.5%; aspect-ratio: 1;
+        transform: translate(-50%, -50%);
+        border-radius: 50%;
+        border: 0;
+        background: radial-gradient(circle at 50% 35%, var(--centre-1), var(--centre-2) 80%);
+        box-shadow: 0 4px 10px rgba(0,0,0,0.5), inset 0 1px 1px rgba(255,255,255,0.5);
+        cursor: pointer;
+        font: inherit;
+        color: #e8e9eb;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+      }
+      .wheel-centre:active { filter: brightness(0.92); }
+      .caption {
+        margin-top: 14px;
+        font-size: 12.5px;
+        color: #6d767d;
+        text-align: center;
+        max-width: 420px;
+        padding: 0 16px;
+      }
+      #toast {
+        position: fixed;
+        left: 50%;
+        bottom: 26px;
+        transform: translateX(-50%) translateY(20px);
+        background: rgba(20, 24, 27, 0.92);
+        color: #fff;
+        font-size: 14px;
+        padding: 10px 16px;
+        border-radius: 20px;
+        max-width: 88vw;
+        text-align: center;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.25s, transform 0.25s;
+        z-index: 10;
+      }
+      #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    </style>
+  </head>
+  <body>
+    <div class="device" id="device">
+      <div class="lcd-wrap">
+        <div class="lcd">
+          <div class="lcd-head">
+            <span class="glyph" id="headGlyph">&#9654;</span>
+            <span id="headTitle">GhostPod</span>
+            <span class="glyph"><span class="dot" id="connDot"></span></span>
+          </div>
+          <div class="lcd-body" id="lcdBody"></div>
+        </div>
+      </div>
+      <div class="wheel-zone">
+        <div class="wheel-ring" id="wheel" aria-label="Click wheel">
+          <div class="orbit" id="orbit"><div class="dimple"></div></div>
+          <span class="wheel-label menu">MENU</span>
+          <span class="wheel-label prev">&#9198;</span>
+          <span class="wheel-label next">&#9197;</span>
+          <span class="wheel-label play">&#9654;&#10074;&#10074;</span>
+          <button class="wheel-centre" id="centreBtn" type="button" aria-label="Select">SELECT</button>
+        </div>
+      </div>
+    </div>
+    <div class="caption" id="caption">GhostPod &middot; your Spotify, on the Fold 8 outer screen.</div>
+    <div id="toast" role="status"></div>
+    <script>
+      (function () {
+        "use strict";
+        var $ = function (s) { return document.querySelector(s); };
+        function fmt(ms) {
+          if (!ms || ms < 0) ms = 0;
+          var s = Math.floor(ms / 1000);
+          return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2);
+        }
+        function toast(msg, ms) {
+          var t = $("#toast");
+          t.textContent = msg;
+          t.classList.add("show");
+          clearTimeout(toast._timer);
+          toast._timer = setTimeout(function () { t.classList.remove("show"); }, ms || 4200);
+        }
+        function haptic() { try { if (navigator.vibrate) navigator.vibrate(2); } catch (e) {} }
+
+        /* ============ Spotify sign-in: shared with the Vinyl Player ============
+           GhostPod lives in the SAME repo / GitHub Pages origin as the
+           Fold Vinyl Player, so it reads the exact same saved login
+           (localStorage keys vp_client_id / vp_access / vp_refresh /
+           vp_expires). If Alson is already connected in the Vinyl
+           Player, GhostPod just works — no new Spotify dashboard
+           setup, no fresh login. The Client ID below is the same one
+           already baked into the Vinyl Player. If the saved login is
+           ever lost, GhostPod sends Alson to the Vinyl Player to
+           connect (its redirect URI is the registered one); the
+           tokens land in the same shared storage and GhostPod picks
+           them up on return. GhostPod also handles a ?code= redirect
+           to its own address, so it works directly if its URL is ever
+           added as a Spotify redirect URI. */
+        var CLIENT_ID_DEFAULT = "bda3c136394d4191978e37639dfb81cb";
+        var REDIRECT_URI = window.location.href.split(/[?#]/)[0];
+        var SS = {
+          get: function (k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+          set: function (k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} },
+          del: function (k) { try { sessionStorage.removeItem(k); } catch (e) {} }
+        };
+        var LS = {
+          get: function (k) {
+            try { var v = localStorage.getItem(k); if (v !== null) return v; } catch (e) {}
+            return SS.get(k);
+          },
+          set: function (k, v) {
+            var ok = false;
+            try { localStorage.setItem(k, v); ok = true; } catch (e) {}
+            if (!ok) SS.set(k, v); else { try { sessionStorage.removeItem(k); } catch (e) {} }
+          },
+          del: function (k) {
+            try { localStorage.removeItem(k); } catch (e) {}
+            SS.del(k);
+          }
+        };
+
+        var state = {
+          clientId: LS.get("vp_client_id") || CLIENT_ID_DEFAULT,
+          access: LS.get("vp_access") || "",
+          refresh: LS.get("vp_refresh") || "",
+          expiresAt: parseInt(LS.get("vp_expires") || "0", 10),
+          trackId: null, trackUri: "", title: "", artist: "", album: "", art: "",
+          duration: 0, baseProgress: 0, baseTs: 0,
+          playing: false, deviceId: null, deviceName: "",
+          volume: 50, volExpected: null, volSentAt: 0,
+          sdkPlayer: null, sdkDeviceId: null, sdkReady: false, sdkFailed: false, sdkErrCount: 0,
+          contextUri: null, contextType: null,
+          alsonUri: null, alsonId: null, alsonTracks: [], alsonFetchedAt: 0,
+          alsonFetching: false, alsonWaiters: [],
+          pollTimer: null, pollCount: 0
+        };
+
+        /* ============ PKCE helpers (same flow as the Vinyl Player) ============ */
+        function base64url(bytes) {
+          var s = "", i;
+          for (i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+          return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+        }
+        function randomVerifier() {
+          var arr = new Uint8Array(48);
+          crypto.getRandomValues(arr);
+          return base64url(arr);
+        }
+        function challengeFor(verifier) {
+          var enc = new TextEncoder().encode(verifier);
+          return crypto.subtle.digest("SHA-256", enc).then(function (buf) {
+            return base64url(new Uint8Array(buf));
+          });
+        }
+        function startLogin() {
+          var verifier = randomVerifier();
+          SS.set("vp_verifier", verifier);
+          challengeFor(verifier).then(function (challenge) {
+            var p = new URLSearchParams({
+              response_type: "code",
+              client_id: state.clientId,
+              scope: "streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private playlist-read-collaborative",
+              redirect_uri: REDIRECT_URI,
+              code_challenge_method: "S256",
+              code_challenge: challenge
+            });
+            window.location.href = "https://accounts.spotify.com/authorize?" + p.toString();
+          }).catch(function () { toast("Could not start Spotify login in this browser."); });
+        }
+        function storeTokens(json) {
+          state.access = json.access_token || state.access;
+          if (json.refresh_token) state.refresh = json.refresh_token;
+          state.expiresAt = Date.now() + (json.expires_in ? json.expires_in * 1000 : 3600000) - 30000;
+          LS.set("vp_access", state.access);
+          if (state.refresh) LS.set("vp_refresh", state.refresh);
+          LS.set("vp_expires", String(state.expiresAt));
+        }
+        function tokenRequest(body) {
+          return fetch("https://accounts.spotify.com/api/token", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: body.toString()
+          }).then(function (r) {
+            return r.json().then(function (j) {
+              if (!r.ok) throw new Error(j.error_description || j.error || "token error");
+              return j;
+            });
+          });
+        }
+        function exchangeCode(code) {
+          var verifier = SS.get("vp_verifier");
+          if (!verifier || !state.clientId) { toast("Login session was lost — please tap Connect again."); return Promise.resolve(false); }
+          var body = new URLSearchParams({
+            grant_type: "authorization_code",
+            code: code,
+            redirect_uri: REDIRECT_URI,
+            client_id: state.clientId,
+            code_verifier: verifier
+          });
+          return tokenRequest(body).then(function (j) {
+            storeTokens(j);
+            SS.del("vp_verifier");
+            toast("Connected to Spotify.");
+            return true;
+          }).catch(function (e) {
+            toast("Spotify login failed: " + e.message);
+            return false;
+          });
+        }
+        function refreshAccess() {
+          if (!state.refresh || !state.clientId) return Promise.resolve(false);
+          var body = new URLSearchParams({
+            grant_type: "refresh_token",
+            refresh_token: state.refresh,
+            client_id: state.clientId
+          });
+          return tokenRequest(body).then(function (j) { storeTokens(j); return true; })
+            .catch(function () { return false; });
+        }
+        function ensureToken() {
+          if (state.access && Date.now() < state.expiresAt) return Promise.resolve(true);
+          if (state.refresh) return refreshAccess();
+          return Promise.resolve(false);
+        }
+        function disconnect() {
+          if (state.sdkPlayer) { try { state.sdkPlayer.disconnect(); } catch (e) {} state.sdkPlayer = null; }
+          state.sdkDeviceId = null; state.sdkReady = false; state.sdkFailed = false;
+          state.access = ""; state.refresh = ""; state.expiresAt = 0;
+          LS.del("vp_access"); LS.del("vp_refresh"); LS.del("vp_expires");
+          SS.del("vp_access"); SS.del("vp_refresh"); SS.del("vp_expires"); SS.del("vp_verifier");
+          stopPolling();
+          setConnectedUI(false);
+          renderAll();
+          toast("Disconnected from Spotify. (This is the same login as the Vinyl Player.)");
+        }
+
+        /* ============ Spotify API ============ */
+        function api(path, opts) {
+          opts = opts || {};
+          return ensureToken().then(function (ok) {
+            if (!ok) throw new Error("not-connected");
+            opts.headers = Object.assign({ Authorization: "Bearer " + state.access }, opts.headers || {});
+            if (opts.body && typeof opts.body !== "string") {
+              opts.headers["Content-Type"] = "application/json";
+              opts.body = JSON.stringify(opts.body);
+            }
+            return fetch("https://api.spotify.com/v1" + path, opts);
+          }).then(function (r) {
+            if (r.status === 401) {
+              return refreshAccess().then(function (ok) {
+                if (!ok) { disconnect(); throw new Error("not-connected"); }
+                opts.headers.Authorization = "Bearer " + state.access;
+                if (opts.body && typeof opts.body !== "string") opts.body = JSON.stringify(opts.body);
+                return fetch("https://api.spotify.com/v1" + path, opts);
+              });
+            }
+            return r;
+          });
+        }
+        function getDevices() {
+          return api("/me/player/devices").then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (j) { return j && j.devices ? j.devices : []; })
+            .catch(function () { return []; });
+        }
+
+        /* ============ Web Playback SDK: this page as a device named "GhostPod" ============ */
+        function initSdkPlayer() {
+          if (state.sdkPlayer || state.sdkFailed || !state.access) return;
+          if (!window.__sdkReadyPromise) { state.sdkFailed = true; return; }
+          window.__sdkReadyPromise.then(function () {
+            if (state.sdkPlayer || state.sdkFailed || !window.Spotify || !state.access) return;
+            var player = new window.Spotify.Player({
+              name: "GhostPod",
+              getOAuthToken: function (cb) {
+                ensureToken().then(function (ok) { if (ok && state.access) cb(state.access); });
+              },
+              volume: Math.max(0, Math.min(1, taperVolume(state.volume) / 100))
+            });
+            state.sdkPlayer = player;
+            player.addListener("ready", function (data) {
+              state.sdkDeviceId = data.device_id;
+              state.sdkReady = true;
+            });
+            player.addListener("not_ready", function () { state.sdkReady = false; });
+            player.addListener("player_state_changed", onSdkState);
+            player.addListener("initialization_error", function () {
+              state.sdkFailed = true; state.sdkReady = false;
+            });
+            player.addListener("authentication_error", function () {
+              refreshAccess().then(function (ok) {
+                if (!ok) { state.sdkFailed = true; state.sdkReady = false; }
+              });
+            });
+            player.addListener("account_error", function () {
+              state.sdkFailed = true; state.sdkReady = false;
+            });
+            player.addListener("playback_error", function () {
+              state.sdkErrCount += 1;
+              if (state.sdkErrCount < 3 || state.sdkFailed) return;
+              state.sdkFailed = true; state.sdkReady = false;
+              if (state.sdkPlayer === player) state.sdkPlayer = null;
+              try { player.disconnect(); } catch (e) {}
+              toast("GhostPod couldn't play those songs — switching to your phone's Spotify app.", 8000);
+              getDevices().then(function (devices) {
+                var others = devices.filter(function (d) { return d.id !== state.sdkDeviceId; });
+                if (!others.length) return;
+                var pick = null, i;
+                for (i = 0; i < others.length; i++) if (others[i].is_active) { pick = others[i]; break; }
+                if (!pick) for (i = 0; i < others.length; i++) if (others[i].type === "Smartphone") { pick = others[i]; break; }
+                if (!pick) pick = others[0];
+                api("/me/player", { method: "PUT", body: { device_ids: [pick.id], play: true } })
+                  .then(function () { state.deviceId = pick.id; state.deviceName = pick.name; setTimeout(poll, 700); })
+                  .catch(function () {});
+              });
+            });
+            var conn = null;
+            try { conn = player.connect(); } catch (e) { state.sdkFailed = true; }
+            if (conn && typeof conn.then === "function") {
+              conn.then(function (ok) { if (!ok) state.sdkFailed = true; })
+                .catch(function () { state.sdkFailed = true; });
+            }
+          });
+        }
+        function onSdkState(s) {
+          if (!s || !s.track_window || !s.track_window.current_track) return;
+          var item = s.track_window.current_track;
+          if (!s.paused || !state.deviceId || state.deviceId === state.sdkDeviceId) {
+            state.deviceId = state.sdkDeviceId;
+            state.deviceName = "GhostPod";
+          }
+          var changed = item.id !== state.trackId;
+          state.trackId = item.id;
+          state.title = item.name || "";
+          state.artist = item.artists ? item.artists.map(function (a) { return a.name; }).join(", ") : "";
+          state.album = item.album ? item.album.name : "";
+          state.trackUri = item.uri || (item.id ? "spotify:track:" + item.id : "");
+          state.art = item.album && item.album.images && item.album.images.length ? item.album.images[0].url : "";
+          state.duration = item.duration_ms || s.duration || 0;
+          state.baseProgress = s.position || 0;
+          state.baseTs = s.timestamp || Date.now();
+          state.playing = !s.paused;
+          if (!s.paused) state.sdkErrCount = 0;
+          if (state.sdkPlayer && state.deviceId === state.sdkDeviceId) {
+            state.sdkPlayer.getVolume().then(function (v) {
+              if (typeof v === "number" && !volReportStale(Math.round(v * 100))) {
+                state.volume = untaperVolume(Math.round(v * 100));
+                syncVolStep();
+              }
+            }).catch(function () {});
+          }
+          renderAll();
+          if (changed) { /* track change: UI re-renders from poll/SDK state */ }
+        }
+        function pokeSdkAudio() {
+          var p = state.sdkPlayer;
+          if (!p || typeof p.activateElement !== "function") return;
+          try {
+            var r = p.activateElement();
+            if (r && typeof r.catch === "function") r.catch(function () {});
+          } catch (e) {}
+        }
+        function startOnSdkPlayer(done) {
+          if (!state.sdkReady || !state.sdkDeviceId) { done(false); return; }
+          api("/me/player", { method: "PUT", body: { device_ids: [state.sdkDeviceId], play: true } })
+            .then(function (r) {
+              if (r && (r.ok || r.status === 204)) {
+                state.deviceId = state.sdkDeviceId;
+                state.deviceName = "GhostPod";
+                setTimeout(poll, 700);
+                done(true);
+              } else done(false);
+            })
+            .catch(function () { done(false); });
+        }
+
+        /* ============ playback state (poll + render inputs) ============ */
+        function nowProgress() {
+          var p = state.baseProgress;
+          if (state.playing) p += Date.now() - state.baseTs;
+          if (state.duration) p = Math.min(p, state.duration);
+          return Math.max(0, p);
+        }
+        function poll() {
+          if (!state.access) return;
+          api("/me/player").then(function (r) {
+            if (r.status === 204) { setNothingPlaying(); return null; }
+            if (!r.ok) return null;
+            return r.json();
+          }).then(function (j) {
+            if (!j) return;
+            if (j.device) {
+              state.deviceId = j.device.id;
+              state.deviceName = j.device.name || "";
+              if (typeof j.device.volume_percent === "number" && !volReportStale(j.device.volume_percent)) {
+                state.volume = untaperVolume(j.device.volume_percent);
+                syncVolStep();
+              }
+            }
+            if (j.context && j.context.uri) {
+              state.contextUri = j.context.uri;
+              state.contextType = j.context.type || null;
+            } else {
+              state.contextUri = null;
+              state.contextType = null;
+            }
+            var item = j.item;
+            if (!item) { setNothingPlaying(); return; }
+            state.trackId = item.id;
+            state.title = item.name || "";
+            state.artist = (item.artists ? item.artists.map(function (a) { return a.name; }).join(", ")
+              : (item.show ? item.show.publisher : "")) || "";
+            state.album = item.album ? item.album.name : "";
+            state.trackUri = item.uri || "";
+            state.art = item.album && item.album.images && item.album.images.length ? item.album.images[0].url : "";
+            state.duration = item.duration_ms || 0;
+            state.baseProgress = j.progress_ms || 0;
+            state.baseTs = Date.now();
+            state.playing = !!j.is_playing;
+            state.pollCount += 1;
+            renderAll();
+          }).catch(function () { /* keep last known state; next poll retries */ });
+        }
+        function setNothingPlaying() {
+          state.trackId = null; state.title = ""; state.artist = ""; state.album = ""; state.art = "";
+          state.duration = 0; state.baseProgress = 0; state.playing = false;
+          renderAll();
+        }
+        function startPolling() {
+          stopPolling();
+          poll();
+          state.pollTimer = setInterval(poll, 4000);
+        }
+        function stopPolling() {
+          if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
+        }
+
+        /* ============ transport ============ */
+        function needConnection() {
+          if (state.access) return false;
+          toast("Connect Spotify first — use Connect Spotify in the menu.");
+          return true;
+        }
+        function play() {
+          if (needConnection()) return;
+          pokeSdkAudio();
+          api("/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : ""), { method: "PUT" })
+            .then(function (r) {
+              if (r.status === 403) { toast("Spotify Premium is required for playback control."); return; }
+              if (r.status === 404) {
+                getDevices().then(function (devices) {
+                  var others = devices.filter(function (d) { return d.id !== state.sdkDeviceId; });
+                  if (!others.length) {
+                    startOnSdkPlayer(function (ok) {
+                      if (!ok) toast("No Spotify device awake. Open the Spotify app on your phone, then tap play again.", 6000);
+                    });
+                    return;
+                  }
+                  var pick = null, i;
+                  for (i = 0; i < others.length; i++) if (others[i].is_active) { pick = others[i]; break; }
+                  if (!pick) for (i = 0; i < others.length; i++) if (others[i].type === "Smartphone") { pick = others[i]; break; }
+                  if (!pick) pick = others[0];
+                  api("/me/player", { method: "PUT", body: { device_ids: [pick.id], play: true } })
+                    .then(function () { state.deviceId = pick.id; state.deviceName = pick.name; setTimeout(poll, 700); })
+                    .catch(function () { toast("Could not start playback on " + pick.name + "."); });
+                });
+                return;
+              }
+              state.playing = true; state.baseTs = Date.now();
+              renderAll();
+              setTimeout(poll, 700);
+            })
+            .catch(function () { toast("Could not reach Spotify. Check your connection."); });
+        }
+        function pause() {
+          if (needConnection()) return;
+          pokeSdkAudio();
+          api("/me/player/pause", { method: "PUT" }).then(function () {
+            state.baseProgress = nowProgress();
+            state.playing = false;
+            renderAll();
+            setTimeout(poll, 700);
+          }).catch(function () { toast("Could not reach Spotify."); });
+        }
+        function togglePlay() { state.playing ? pause() : play(); }
+        function skip(path) {
+          if (needConnection()) return;
+          pokeSdkAudio();
+          api(path, { method: "POST" }).then(function () { setTimeout(poll, 600); })
+            .catch(function () { toast("Could not reach Spotify."); });
+        }
+
+        /* ============ volume: classic 0-16 wheel steps, 30 dB taper to Spotify ============ */
+        var volStep = 8; /* 0..16, classic iPod steps; starts mid-way */
+        var volDebounce = null;
+        var volOverlayUntil = 0;
+        function taperVolume(v) {
+          v = Math.max(0, Math.min(100, v));
+          if (v <= 0) return 0;
+          if (v >= 100) return 100;
+          return Math.max(1, Math.round(100 * Math.pow(10, (v / 100 - 1) * 1.5)));
+        }
+        function untaperVolume(d) {
+          d = Math.max(0, Math.min(100, d));
+          if (d <= 0) return 0;
+          if (d >= 100) return 100;
+          return Math.max(0, Math.min(100, Math.round(100 * (1 + Math.log10(d / 100) / 1.5))));
+        }
+        function syncVolStep() {
+          volStep = Math.max(0, Math.min(16, Math.round(state.volume / 100 * 16)));
+        }
+        function volReportStale(reported) {
+          return state.volExpected !== null &&
+            Date.now() - state.volSentAt < 2500 &&
+            Math.abs(reported - state.volExpected) > 2;
+        }
+        function sendVolume() {
+          if (!state.access) return;
+          var devVol = taperVolume(state.volume);
+          state.volExpected = devVol;
+          state.volSentAt = Date.now();
+          if (state.sdkPlayer && state.sdkDeviceId && state.deviceId === state.sdkDeviceId) {
+            var res = null, threw = false;
+            try { res = state.sdkPlayer.setVolume(devVol / 100); } catch (e) { threw = true; }
+            if (threw) { sendVolumeViaApi(); return; }
+            if (res && typeof res.catch === "function") {
+              res.catch(function () { sendVolumeViaApi(); });
+            }
+            return;
+          }
+          sendVolumeViaApi();
+        }
+        function sendVolumeViaApi() {
+          var path = "/me/player/volume?volume_percent=" + taperVolume(state.volume) +
+            (state.deviceId ? "&device_id=" + encodeURIComponent(state.deviceId) : "");
+          api(path, { method: "PUT" }).then(function (r) {
+            if (r && r.ok) return;
+            if (r && r.status === 403) {
+              toast("This device won't take volume from other apps — use its own volume controls.", 6000);
+            } else if (r && r.status === 404) {
+              toast("No Spotify device is awake — open Spotify, start a track, then try again.", 6000);
+            } else {
+              toast("Spotify didn't accept that volume change.", 5000);
+            }
+            poll();
+          }).catch(function () {
+            toast("Could not reach Spotify to set the volume.");
+            poll();
+          });
+        }
+        function setVolumeFromStep() {
+          state.volume = Math.round(volStep / 16 * 100);
+          if (!state.access) return;
+          clearTimeout(volDebounce);
+          volDebounce = setTimeout(sendVolume, 220);
+        }
+        function wheelVolume(delta) {
+          volStep = Math.max(0, Math.min(16, volStep + delta));
+          volOverlayUntil = Date.now() + 1400;
+          setVolumeFromStep();
+          renderAll();
+        }
+
+        /* ============ the "alson" playlist ============ */
+        function fetchAlsonPlaylist(done) {
+          done = done || function () {};
+          if (!state.access) { done(); return; }
+          if (state.alsonFetchedAt && Date.now() - state.alsonFetchedAt < 300000) { done(); return; }
+          state.alsonWaiters.push(done);
+          if (state.alsonFetching) return;
+          state.alsonFetching = true;
+          function finish() {
+            state.alsonFetching = false;
+            state.alsonFetchedAt = Date.now();
+            var waiters = state.alsonWaiters;
+            state.alsonWaiters = [];
+            waiters.forEach(function (fn) { fn(); });
+          }
+          api("/me/playlists?limit=50").then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (j) {
+              var pl = null;
+              if (j && j.items) {
+                for (var i = 0; i < j.items.length; i++) {
+                  var it = j.items[i];
+                  if (it && it.name && String(it.name).trim().toLowerCase() === "alson") { pl = it; break; }
+                }
+              }
+              if (!pl || !pl.id) { state.alsonUri = null; state.alsonId = null; state.alsonTracks = []; finish(); return; }
+              state.alsonUri = pl.uri || null;
+              state.alsonId = pl.id;
+              var tracks = [];
+              function page(offset) {
+                return api("/playlists/" + encodeURIComponent(pl.id) + "/items?limit=100&offset=" + offset)
+                  .then(function (r) { return r.ok ? r.json() : null; })
+                  .then(function (tj) {
+                    if (!tj || !tj.items) return;
+                    tj.items.forEach(function (item) {
+                      var t = item && (item.item || item.track);
+                      if (t && t.uri && !t.is_local) {
+                        tracks.push({
+                          id: t.id || "",
+                          uri: t.uri,
+                          title: t.name || "",
+                          artist: t.artists ? t.artists.map(function (a) { return a.name; }).join(", ") : "",
+                          album: t.album ? t.album.name : "",
+                          art: t.album && t.album.images && t.album.images.length ? t.album.images[t.album.images.length - 1].url : "",
+                          artBig: t.album && t.album.images && t.album.images.length ? t.album.images[0].url : "",
+                          duration: t.duration_ms || 0
+                        });
+                      }
+                    });
+                    if (tj.next && offset + 100 < 1000) return page(offset + 100);
+                  })
+                  .catch(function () {});
+              }
+              page(0).then(function () { state.alsonTracks = tracks; finish(); });
+            })
+            .catch(function () { finish(); });
+        }
+        function playAlsonTrack(track) {
+          if (!track || needConnection()) return;
+          pokeSdkAudio();
+          fetchAlsonPlaylist(function () {
+            var body;
+            if (state.alsonUri) {
+              body = { context_uri: state.alsonUri, offset: { uri: track.uri } };
+            } else {
+              body = { uris: [track.uri] };
+            }
+            var path = "/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : "");
+            api(path, { method: "PUT", body: body }).then(function (r) {
+              if (r && r.status === 403) { toast("Spotify Premium is required for playback control."); return; }
+              if (r && r.status === 404) {
+                startOnSdkPlayer(function (ok) {
+                  if (ok) {
+                    setTimeout(function () {
+                      var retryPath = "/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : "");
+                      api(retryPath, { method: "PUT", body: body }).then(function () { setTimeout(poll, 700); }).catch(function () {});
+                    }, 500);
+                  } else {
+                    toast("No Spotify device awake. Open the Spotify app on your phone, then try again.", 6000);
+                  }
+                });
+              } else {
+                setTimeout(poll, 700);
+              }
+            }).catch(function () { toast("Could not reach Spotify to play that song."); });
+          });
+        }
+        function shufflePlay() {
+          if (needConnection()) return;
+          fetchAlsonPlaylist(function () {
+            if (!state.alsonTracks.length) { toast("Your \u201calson\u201d playlist came back empty."); return; }
+            var track = state.alsonTracks[Math.floor(Math.random() * state.alsonTracks.length)];
+            playAlsonTrack(track);
+            goView("np");
+          });
+        }
+
+        /* ============ UI: views, lists, Now Playing ============ */
+        var view = "menu"; /* menu | songs | np */
+        var menuSel = 0, songsSel = 0;
+        var bodyEl = $("#lcdBody");
+        function menuItems() {
+          var items = [
+            { id: "np", label: "Now Playing" },
+            { id: "songs", label: "Songs" },
+            { id: "shuffle", label: "Shuffle Songs" }
+          ];
+          items.push(state.access
+            ? { id: "disconnect", label: "Disconnect" }
+            : { id: "connect", label: "Connect Spotify" });
+          return items;
+        }
+        function setConnectedUI(on) {
+          $("#connDot").classList.toggle("on", !!on);
+          $("#caption").textContent = on
+            ? "GhostPod \u00b7 connected to Spotify as its own device."
+            : "GhostPod \u00b7 not connected yet — pick Connect Spotify in the menu.";
+        }
+        function goView(v) {
+          view = v;
+          renderAll();
+        }
+        function renderAll() {
+          $("#headGlyph").textContent = state.playing ? "\u275A\u275A" : "\u25B6";
+          $("#headTitle").textContent = view === "menu" ? "GhostPod" : view === "songs" ? "Songs" : "Now Playing";
+          if (view === "menu") renderMenu();
+          else if (view === "songs") renderSongs();
+          else renderNP();
+        }
+        function keepSelVisible(listEl, selEl) {
+          if (!listEl || !selEl) return;
+          var top = selEl.offsetTop, bottom = top + selEl.offsetHeight;
+          if (top < listEl.scrollTop) listEl.scrollTop = top;
+          else if (bottom > listEl.scrollTop + listEl.clientHeight) listEl.scrollTop = bottom - listEl.clientHeight;
+        }
+        function placeThumb(listEl, thumbEl) {
+          if (!listEl || !thumbEl) return;
+          var total = listEl.scrollHeight, vis = listEl.clientHeight;
+          if (total <= vis) { thumbEl.style.display = "none"; return; }
+          thumbEl.style.display = "block";
+          var h = Math.max(14, vis / total * vis);
+          var maxTop = vis - h;
+          var top = total - vis > 0 ? (listEl.scrollTop / (total - vis)) * maxTop : 0;
+          thumbEl.style.height = h + "px";
+          thumbEl.style.top = top + "px";
+        }
+        function renderMenu() {
+          var items = menuItems();
+          if (menuSel >= items.length) menuSel = items.length - 1;
+          if (menuSel < 0) menuSel = 0;
+          var html = '<div class="rows" id="menuRows">';
+          items.forEach(function (it, i) {
+            var sub = it.id === "connect" ? '<span class="sub">Sign in once, in the Vinyl Player — the login is shared</span>' : "";
+            html += '<button type="button" class="row' + (i === menuSel ? " sel" : "") + '" data-i="' + i + '">' +
+              it.label + '<span class="chev">\u203A</span>' + sub + '</button>';
+          });
+          html += '</div><div class="rail"><div class="thumb" id="menuThumb"></div></div>';
+          bodyEl.innerHTML = html;
+          var listEl = $("#menuRows");
+          var selEl = listEl.children[menuSel];
+          keepSelVisible(listEl, selEl);
+          placeThumb(listEl, $("#menuThumb"));
+          listEl.addEventListener("scroll", function () { placeThumb(listEl, $("#menuThumb")); });
+          Array.prototype.forEach.call(listEl.children, function (row) {
+            row.addEventListener("click", function () { menuSel = parseInt(row.getAttribute("data-i"), 10); selectMenu(); });
+          });
+        }
+        function renderSongs() {
+          var tracks = state.alsonTracks;
+          var html;
+          if (!state.access) {
+            html = '<div class="np"><div class="np-hint">Connect Spotify first — pick Connect Spotify in the menu.</div></div>';
+            bodyEl.innerHTML = html;
+            return;
+          }
+          if (!tracks.length) {
+            html = '<div class="np"><div class="np-hint">Loading your \u201calson\u201d playlist\u2026</div></div>';
+            bodyEl.innerHTML = html;
+            fetchAlsonPlaylist(function () { if (view === "songs") renderAll(); });
+            return;
+          }
+          if (songsSel >= tracks.length) songsSel = tracks.length - 1;
+          if (songsSel < 0) songsSel = 0;
+          html = '<div class="rows" id="songRows">';
+          tracks.forEach(function (t, i) {
+            html += '<button type="button" class="row' + (i === songsSel ? " sel" : "") + '" data-i="' + i + '">' +
+              '<span class="dur">' + fmt(t.duration) + '</span>' +
+              escapeHtml(t.title) +
+              '<span class="sub">' + escapeHtml(t.artist) + '</span></button>';
+          });
+          html += '</div><div class="rail"><div class="thumb" id="songThumb"></div></div>';
+          bodyEl.innerHTML = html;
+          var listEl = $("#songRows");
+          keepSelVisible(listEl, listEl.children[songsSel]);
+          placeThumb(listEl, $("#songThumb"));
+          listEl.addEventListener("scroll", function () { placeThumb(listEl, $("#songThumb")); });
+          Array.prototype.forEach.call(listEl.children, function (row) {
+            row.addEventListener("click", function () {
+              songsSel = parseInt(row.getAttribute("data-i"), 10);
+              selectSong();
+            });
+          });
+        }
+        function escapeHtml(s) {
+          return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        }
+        function currentIndex() {
+          if (!state.trackId) return -1;
+          for (var i = 0; i < state.alsonTracks.length; i++) {
+            if (state.alsonTracks[i].id === state.trackId) return i;
+          }
+          return -1;
+        }
+        function renderNP() {
+          var idx = currentIndex();
+          var count = state.alsonTracks.length
+            ? (idx >= 0 ? (idx + 1) + " of " + state.alsonTracks.length : "\u2014 of " + state.alsonTracks.length)
+            : "";
+          var hasTrack = !!state.trackId;
+          var artHtml = state.art
+            ? '<img class="np-art" src="' + escapeHtml(state.art) + '" alt="" />'
+            : '<div class="np-art empty">\u266A</div>';
+          var prog = state.duration ? Math.min(100, nowProgress() / state.duration * 100) : 0;
+          var showVol = Date.now() < volOverlayUntil;
+          var bottomHtml;
+          if (showVol) {
+            bottomHtml = '<div class="np-volume"><div class="np-times"><span>&#128266;</span><span>' + volStep + ' / 16</span></div>' +
+              '<div class="bar"><i style="width:' + Math.round(volStep / 16 * 100) + '%"></i></div></div>';
+          } else {
+            bottomHtml = '<div class="np-progress"><div class="np-times"><span>' + fmt(nowProgress()) + '</span><span>-' + fmt(state.duration - nowProgress()) + '</span></div>' +
+              '<div class="bar"><i style="width:' + prog + '%"></i></div></div>';
+          }
+          bodyEl.innerHTML =
+            '<div class="np">' +
+              '<div class="np-count">' + escapeHtml(count) + '</div>' +
+              '<div class="np-main">' + artHtml +
+                '<div class="np-info">' +
+                  '<div class="np-title">' + escapeHtml(hasTrack ? state.title : "Nothing playing") + '</div>' +
+                  '<div class="np-artist">' + escapeHtml(state.artist) + '</div>' +
+                  '<div class="np-album">' + escapeHtml(state.album) + '</div>' +
+                '</div>' +
+              '</div>' +
+              bottomHtml +
+              (hasTrack ? "" : '<div class="np-hint">Pick a song from Songs to start playing.</div>') +
+            '</div>';
+        }
+
+        /* ============ selection actions ============ */
+        function selectMenu() {
+          haptic();
+          var it = menuItems()[menuSel];
+          if (!it) return;
+          if (it.id === "np") goView("np");
+          else if (it.id === "songs") { goView("songs"); fetchAlsonPlaylist(function () { if (view === "songs") renderAll(); }); }
+          else if (it.id === "shuffle") shufflePlay();
+          else if (it.id === "connect") {
+            /* The Vinyl Player's page is the registered Spotify
+               redirect URI; connecting there saves the login into
+               the storage GhostPod shares, then Alson comes back. */
+            toast("Opening the Vinyl Player to connect — come back here after.", 5000);
+            setTimeout(function () { window.location.href = "./index.html"; }, 900);
+          }
+          else if (it.id === "disconnect") disconnect();
+        }
+        function selectSong() {
+          haptic();
+          var track = state.alsonTracks[songsSel];
+          if (!track) return;
+          playAlsonTrack(track);
+          goView("np");
+        }
+        function selectCurrent() {
+          if (view === "menu") selectMenu();
+          else if (view === "songs") selectSong();
+          else togglePlay(); /* centre on Now Playing toggles play, like the classic's centre scrubber shortcut */
+        }
+        function back() {
+          haptic();
+          if (view !== "menu") goView("menu");
+        }
+        function scrollStep(delta) {
+          haptic();
+          if (view === "np") { wheelVolume(delta); return; }
+          if (view === "menu") {
+            var n = menuItems().length;
+            menuSel = ((menuSel + delta) % n + n) % n;
+          } else {
+            var m = state.alsonTracks.length;
+            if (!m) return;
+            songsSel = ((songsSel + delta) % m + m) % m;
+          }
+          renderAll();
+        }
+
+        /* ============ click wheel: rotation + quadrant taps, haptic only ============ */
+        var wheel = $("#wheel"), orbit = $("#orbit");
+        var wheelRot = 0;
+        var drag = null;
+        function angleOf(e) {
+          var r = wheel.getBoundingClientRect();
+          var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+          return Math.atan2(e.clientY - cy, e.clientX - cx) * 180 / Math.PI;
+        }
+        function radiusFrac(e) {
+          var r = wheel.getBoundingClientRect();
+          var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+          var dx = e.clientX - cx, dy = e.clientY - cy;
+          return Math.sqrt(dx * dx + dy * dy) / (r.width / 2);
+        }
+        function normDelta(a) {
+          while (a > 180) a -= 360;
+          while (a < -180) a += 360;
+          return a;
+        }
+        wheel.addEventListener("pointerdown", function (e) {
+          e.preventDefault();
+          try { wheel.setPointerCapture(e.pointerId); } catch (err) {}
+          if (radiusFrac(e) < 0.42) { drag = null; return; } /* centre zone belongs to the button */
+          drag = { startAngle: angleOf(e), lastAngle: angleOf(e), acc: 0, moved: 0, t0: Date.now() };
+        });
+        wheel.addEventListener("pointermove", function (e) {
+          if (!drag) return;
+          if (radiusFrac(e) < 0.30) return;
+          var a = angleOf(e);
+          var d = normDelta(a - drag.lastAngle);
+          drag.lastAngle = a;
+          drag.acc += d;
+          drag.moved += Math.abs(d);
+          wheelRot += d;
+          orbit.style.transform = "rotate(" + wheelRot + "deg)";
+          while (drag.acc >= 24) { drag.acc -= 24; scrollStep(1); }
+          while (drag.acc <= -24) { drag.acc += 24; scrollStep(-1); }
+        });
+        function wheelUp(e) {
+          if (!drag) return;
+          var d = drag;
+          drag = null;
+          var dt = Date.now() - d.t0;
+          if (dt < 450 && d.moved < 12) {
+            /* Tap: zone by start angle — top MENU, right next, bottom play/pause, left previous. */
+            var a = d.startAngle;
+            haptic();
+            if (a >= -135 && a < -45) back();
+            else if (a >= -45 && a < 45) skip("/me/player/next");
+            else if (a >= 45 && a < 135) { var wasPlaying = state.playing; togglePlay(); if (!wasPlaying) goView("np"); }
+            else skip("/me/player/previous");
+          }
+        }
+        wheel.addEventListener("pointerup", wheelUp);
+        wheel.addEventListener("pointercancel", function () { drag = null; });
+        $("#centreBtn").addEventListener("click", function () { selectCurrent(); });
+
+        /* Keyboard support (desktop checking). */
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); scrollStep(1); }
+          else if (e.key === "ArrowUp" || e.key === "ArrowLeft") { e.preventDefault(); scrollStep(-1); }
+          else if (e.key === "Enter") { e.preventDefault(); selectCurrent(); }
+          else if (e.key === "Escape") { e.preventDefault(); back(); }
+          else if (e.key === " ") { e.preventDefault(); togglePlay(); }
+        });
+
+        /* Progress ticker: keeps elapsed / progress moving between 4s polls. */
+        setInterval(function () {
+          if (view === "np" && state.playing) {
+            renderNP();
+            if (state.duration && nowProgress() >= state.duration) poll();
+          }
+        }, 500);
+
+        /* ============ boot ============ */
+        function boot() {
+          syncVolStep();
+          setConnectedUI(!!state.access);
+          renderAll();
+          var params = new URLSearchParams(window.location.search);
+          var code = params.get("code");
+          var err = params.get("error");
+          if (err) {
+            toast("Spotify login didn't complete (" + err + "). Tap Connect to try again.", 6000);
+            history.replaceState({}, "", REDIRECT_URI);
+          }
+          if (code) {
+            history.replaceState({}, "", REDIRECT_URI);
+            exchangeCode(code).then(function (ok) {
+              if (ok) { setConnectedUI(true); startPolling(); initSdkPlayer(); fetchAlsonPlaylist(function () { renderAll(); }); }
+            });
+            return;
+          }
+          if (state.access || state.refresh) {
+            ensureToken().then(function (ok) {
+              if (ok) {
+                setConnectedUI(true);
+                startPolling();
+                initSdkPlayer();
+                fetchAlsonPlaylist(function () { renderAll(); });
+              } else {
+                setConnectedUI(false);
+              }
+            });
+          }
+        }
+        boot();
+      })();
+    </script>
+  </body>
+</html>
