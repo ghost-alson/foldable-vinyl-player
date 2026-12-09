@@ -392,7 +392,7 @@
          script lifting each bar's opacity and glow as the wave
          passes its position (see the equaliser script). */
       .eq { position: absolute; left: 20px; right: 20px; bottom: 3px; height: 16px; display: flex; align-items: flex-end; gap: 2px; pointer-events: none; z-index: 3; }
-      .eq span { flex: 1 1 0; height: 3px; min-height: 2px; border-radius: 1px; opacity: 0.2; }
+      .eq span { flex: 1 1 0; height: 3px; min-height: 2px; border-radius: 1px; opacity: 0.35; }
       body.disconnected .eq { display: none; }
 
       /* ---------- album art zoom (long-press) ---------- */
@@ -5085,7 +5085,7 @@
              left edge to just off the right so it eases in and
              out. Each bar's boost is a gaussian falloff from the
              wave centre — as the wave passes, the bar lifts from
-             its faded base opacity (0.2, the .eq span CSS value)
+             its faded base opacity (0.35, the .eq span CSS value)
              toward a gentle peak and its own-colour glow
              strengthens, then both settle back. No separate shape
              ever crosses the strip. */
@@ -5107,7 +5107,7 @@
             if (state.playing) {
               var dw = i - waveC;
               var boost = Math.exp(-(dw * dw) / 10.6);
-              eqBars[i].style.opacity = (0.2 + boost * 0.6).toFixed(3);
+              eqBars[i].style.opacity = (0.35 + boost * 0.6).toFixed(3);
               eqBars[i].style.boxShadow = boost > 0.03
                 ? "0 0 " + (1.5 + boost * 6).toFixed(1) + "px " + eqColors[i]
                 : "";
