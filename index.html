@@ -4974,7 +4974,8 @@
            shape falls back to the gentle sine profile the strip
            always used. While music plays, the bars breathe gently
            at the track's tempo and a wave of brightness travels
-           left to right across the bars themselves on each beat —
+           left to right across the bars themselves once every
+           two beats —
            each bar briefly brightens and glows a little stronger
            as the wave passes its position, then settles back to
            its faded base level; there is no separate overlay.
@@ -5071,18 +5072,24 @@
              track's tempo rather than dancing on random sines. */
           var pulse = 0.5 - 0.5 * Math.cos(beats * Math.PI * 2);
           var breath = 0.86 + 0.14 * pulse;
-          /* The beat sweep lives on the bars themselves: once per
-             beat a soft wave of brightness travels left to right,
-             its centre moving from just off the left edge to just
-             off the right so it eases in and out. Each bar's boost
-             is a gaussian falloff from the wave centre — as the
-             wave passes, the bar lifts from its faded base opacity
-             (0.2, the .eq span CSS value) toward a gentle peak and
-             its own-colour glow strengthens, then both settle
-             back. No separate shape ever crosses the strip. */
+          /* The beat sweep lives on the bars themselves: once
+             every two beats a soft wave of brightness travels
+             left to right, its centre moving from just off the
+             left edge to just off the right so it eases in and
+             out. Each bar's boost is a gaussian falloff from the
+             wave centre — as the wave passes, the bar lifts from
+             its faded base opacity (0.2, the .eq span CSS value)
+             toward a gentle peak and its own-colour glow
+             strengthens, then both settle back. No separate shape
+             ever crosses the strip. */
           var waveC = -999;
           if (state.playing) {
-            var ph = beats - Math.floor(beats);
+            /* Half speed: the phase advances over two beats, not
+               one, so the wave crosses the strip once every two
+               beats — still locked to the track's BPM, just at
+               half the sweep rate. The breathing above keeps its
+               one-swell-per-beat pace. */
+            var ph = beats / 2 - Math.floor(beats / 2);
             waveC = -2.5 + ph * (EQ_BARS + 4);
           }
           for (var i = 0; i < eqBars.length; i++) {
