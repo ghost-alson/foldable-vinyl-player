@@ -387,13 +387,12 @@
          background, set by the script, ramps from the first colour
          at the left of the strip to the second at the right. The
          bars are kept faint on purpose — about half the presence
-         the old fixed-brass strip had. The .eq-sweep child is the
-         soft glow that travels left to right across the strip on
-         each beat; the script drives its left and opacity per
-         frame, and its colour comes from --eq-2 as well. */
+         the old fixed-brass strip had. There is no overlay on the
+         strip: the beat sweep lives on the bars themselves, the
+         script lifting each bar's opacity and glow as the wave
+         passes its position (see the equaliser script). */
       .eq { position: absolute; left: 20px; right: 20px; bottom: 3px; height: 16px; display: flex; align-items: flex-end; gap: 2px; pointer-events: none; z-index: 3; }
       .eq span { flex: 1 1 0; height: 3px; min-height: 2px; border-radius: 1px; opacity: 0.2; }
-      .eq-sweep { position: absolute; top: -3px; bottom: -3px; left: 0; width: 36%; transform: translateX(-50%); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--eq-2, #877e6a) 55%, transparent), transparent); opacity: 0; }
       body.disconnected .eq { display: none; }
 
       /* ---------- album art zoom (long-press) ---------- */
@@ -4974,16 +4973,19 @@
            change. When ReccoBeats has no data for a track, the
            shape falls back to the gentle sine profile the strip
            always used. While music plays, the bars breathe gently
-           at the track's tempo and a soft glow sweeps left to
-           right across the strip on each beat; paused or stopped,
-           the bars settle flat and the sweep hides. The colours
+           at the track's tempo and a wave of brightness travels
+           left to right across the bars themselves on each beat —
+           each bar briefly brightens and glows a little stronger
+           as the wave passes its position, then settles back to
+           its faded base level; there is no separate overlay.
+           Paused or stopped, the bars settle flat at base level. The colours
            come from the album art via --eq-1/--eq-2 (mirrored from
            the vinyl's colours by syncEqColors). Decoration only:
            pointer-events none in the CSS, aria-hidden in the
            markup, never wired to seek or volume, and frozen under
            prefers-reduced-motion. */
         var EQ_BARS = 26;
-        var eqBars = [], eqHeights = [], eqShape = [], eqSweepEl = null;
+        var eqBars = [], eqHeights = [], eqShape = [], eqColors = [];
         var eqShapeKey = "";
         (function buildEq() {
           var eq = $("#eq");
@@ -4993,17 +4995,18 @@
             /* Each bar's colour ramps from the first album colour
                at the left of the strip to the second at the right;
                the mix percentages are fixed per bar, the colours
-               themselves follow --eq-1/--eq-2 live. */
+               themselves follow --eq-1/--eq-2 live. The same mix
+               string is kept in eqColors so the beat wave can glow
+               each bar in its own colour. */
             var pct = Math.round((i / (EQ_BARS - 1)) * 100);
-            s.style.background = "color-mix(in srgb, var(--eq-1, #a79d88) " + (100 - pct) + "%, var(--eq-2, #877e6a) " + pct + "%)";
+            var col = "color-mix(in srgb, var(--eq-1, #a79d88) " + (100 - pct) + "%, var(--eq-2, #877e6a) " + pct + "%)";
+            s.style.background = col;
             eq.appendChild(s);
             eqBars.push(s);
+            eqColors.push(col);
             eqHeights.push(2);
             eqShape.push(2);
           }
-          eqSweepEl = document.createElement("div");
-          eqSweepEl.className = "eq-sweep";
-          eq.appendChild(eqSweepEl);
         })();
         function eqClamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
         /* FNV-1a hash of the track id, seeding the per-song
@@ -5068,21 +5071,37 @@
              track's tempo rather than dancing on random sines. */
           var pulse = 0.5 - 0.5 * Math.cos(beats * Math.PI * 2);
           var breath = 0.86 + 0.14 * pulse;
+          /* The beat sweep lives on the bars themselves: once per
+             beat a soft wave of brightness travels left to right,
+             its centre moving from just off the left edge to just
+             off the right so it eases in and out. Each bar's boost
+             is a gaussian falloff from the wave centre — as the
+             wave passes, the bar lifts from its faded base opacity
+             (0.2, the .eq span CSS value) toward a gentle peak and
+             its own-colour glow strengthens, then both settle
+             back. No separate shape ever crosses the strip. */
+          var waveC = -999;
+          if (state.playing) {
+            var ph = beats - Math.floor(beats);
+            waveC = -2.5 + ph * (EQ_BARS + 4);
+          }
           for (var i = 0; i < eqBars.length; i++) {
             var target = 2;
             if (state.playing) target = Math.max(2, eqShape[i] * breath);
             eqHeights[i] += (target - eqHeights[i]) * 0.18;
             eqBars[i].style.height = eqHeights[i].toFixed(1) + "px";
-          }
-          if (eqSweepEl) {
             if (state.playing) {
-              /* The glow crosses the strip once per beat, fading
-                 in and out at the edges. */
-              var ph = beats - Math.floor(beats);
-              eqSweepEl.style.left = (ph * 100).toFixed(2) + "%";
-              eqSweepEl.style.opacity = (Math.sin(ph * Math.PI) * 0.55).toFixed(3);
-            } else {
-              eqSweepEl.style.opacity = "0";
+              var dw = i - waveC;
+              var boost = Math.exp(-(dw * dw) / 10.6);
+              eqBars[i].style.opacity = (0.2 + boost * 0.6).toFixed(3);
+              eqBars[i].style.boxShadow = boost > 0.03
+                ? "0 0 " + (1.5 + boost * 6).toFixed(1) + "px " + eqColors[i]
+                : "";
+            } else if (eqBars[i].style.opacity || eqBars[i].style.boxShadow) {
+              /* Paused or stopped: hand opacity and glow back to
+                 the stylesheet's flat base level. */
+              eqBars[i].style.opacity = "";
+              eqBars[i].style.boxShadow = "";
             }
           }
           /* The loop used to re-arm itself forever — paused,
