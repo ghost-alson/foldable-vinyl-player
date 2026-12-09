@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#171410" />
+    <!-- Basic content security policy: scripts only from this page and the
+         Spotify SDK, styles/fonts from Google Fonts, art from Spotify's
+         CDNs, and network calls only to the services the player uses. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://sdk.scdn.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.scdn.co https://*.spotifycdn.com; connect-src 'self' https://api.spotify.com https://accounts.spotify.com https://dealer.spotify.com wss://dealer.spotify.com https://lrclib.net https://api.reccobeats.com https://translate.googleapis.com https://sdk.scdn.co https://*.scdn.co; media-src 'self' blob: https:; frame-src https://sdk.scdn.co; worker-src 'self' blob:; object-src 'none'; base-uri 'self'" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -270,7 +274,7 @@
         flex: 0 0 auto;
       }
       .iconbtn {
-        width: 40px; height: 40px; min-height: 40px; border-radius: 50%;
+        width: 44px; height: 44px; min-height: 44px; border-radius: 50%;
         border: 1px solid var(--line); background: transparent; color: var(--ink);
         display: grid; place-items: center; flex: 0 0 auto; padding: 0;
       }
@@ -625,7 +629,10 @@
         opacity: 1;
         transition: transform .75s cubic-bezier(.22,1.15,.36,1), opacity .45s ease;
       }
-      .vinyl.vinyl-animating { pointer-events: none; }
+      /* While a swap runs (.vinyl-animating) the record stays
+         tappable: tap-to-pause must work mid-choreography. Only
+         the spin-to-scrub is held off until the swap lands —
+         the pointer handlers check vinylAnimBusy for that. */
       .disc {
         position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
         background:
@@ -1200,7 +1207,7 @@
       .sw-piano-black { background-image: linear-gradient(150deg, #434348, #0a0a0c 55%, #1c1c1f); }
       .sw-piano-white { background-image: linear-gradient(150deg, #ffffff, #efede8 55%, #ddd9d0); }
       .sheet-card .btnrow { gap: 6px; flex-wrap: nowrap; }
-      .sheet-close { position: absolute; top: 8px; right: 10px; width: 32px; height: 32px; min-height: 32px; }
+      .sheet-close { position: absolute; top: 8px; right: 10px; width: 44px; height: 44px; min-height: 44px; }
       .sheet-close svg { width: 16px; height: 16px; }
       /* One-time Spotify setup, collapsed by default. */
       details.advanced { margin-top: 2px; border-top: 1px solid var(--line); padding-top: 9px; }
@@ -1528,6 +1535,7 @@
               <button type="button" data-on="1" class="on">On</button>
               <button type="button" data-on="0">Off</button>
             </div>
+            <p class="set-status">Lyrics come from LRCLIB; the English translation and romaji readings are made by sending the lyric lines to Google Translate.</p>
           </div>
         </div>
 
@@ -1645,7 +1653,7 @@
           bpm: null, bpmFor: null, energy: null, dance: null,
           duration: 0, baseProgress: 0, baseTs: 0,
           playing: false, deviceId: null, deviceName: "",
-          shuffle: false, repeat: "off", volume: 50,
+          shuffle: false, repeat: "off", volume: (function () { var v = parseInt(LS.get("vp_volume") || "50", 10); return isFinite(v) ? Math.max(0, Math.min(100, v)) : 50; })(),
           volExpected: null, volSentAt: 0,
           lines: [], lineIdx: -2, lyricsFor: null,
           lyricsState: "none", lyricsTs: 0, lyricsTries: 0,
@@ -1656,7 +1664,7 @@
           contextUri: null, contextType: null,
           cratePool: [], cratePicks: [], crateForContext: null, crateLoading: false, cratePoolComplete: false,
           queuePool: [], crateFetchAt: 0, crateBlocked: false,
-          alsonUri: null, alsonId: null, alsonTracks: [], alsonFetchedAt: 0,
+          alsonUri: null, alsonId: null, alsonTracks: [], alsonFetchedAt: 0, alsonComplete: false,
           alsonFetching: false, alsonWaiters: [],
           alsonPool: [], alsonPoolAt: 0, alsonPoolLoading: false, alsonPoolWaiters: [], alsonPoolComplete: false,
           milgramPending: false, milgramPool: [], milgramPoolAt: 0, milgramPoolComplete: false, milgramKickAt: 0,
@@ -1717,14 +1725,38 @@
           LS.set("vp_expires", String(state.expiresAt));
         }
 
+        /* Every fetch in the player goes through here so a request
+           on a flaky connection can't hang forever: after the
+           timeout the request is aborted and the caller's failure
+           path runs, instead of a poll / lyrics / tempo lookup
+           waiting on an answer that is never coming. */
+        function fetchWithTimeout(url, opts, ms) {
+          opts = opts || {};
+          if (typeof AbortController === "undefined") return fetch(url, opts);
+          var ctl = new AbortController();
+          var timer = setTimeout(function () { ctl.abort(); }, ms || 10000);
+          var o = Object.assign({}, opts, { signal: ctl.signal });
+          return fetch(url, o).then(function (r) {
+            clearTimeout(timer);
+            return r;
+          }, function (e) {
+            clearTimeout(timer);
+            throw e;
+          });
+        }
+
         function tokenRequest(body) {
-          return fetch("https://accounts.spotify.com/api/token", {
+          return fetchWithTimeout("https://accounts.spotify.com/api/token", {
             method: "POST",
             headers: { "Content-Type": "application/x-www-form-urlencoded" },
             body: body.toString()
-          }).then(function (r) {
+          }, 10000).then(function (r) {
             return r.json().then(function (j) {
-              if (!r.ok) throw new Error(j.error_description || j.error || "token error");
+              if (!r.ok) {
+                var err = new Error(j.error_description || j.error || "token error");
+                err.code = j.error || "";
+                throw err;
+              }
               return j;
             });
           });
@@ -1751,15 +1783,39 @@
           });
         }
 
+        /* Token refresh, single-flight: at the hourly expiry the
+           poll, the queue fetch, the crate reads and the tempo
+           lookup can all ask for a refresh in the same moment.
+           Spotify rotates the refresh token on every refresh, so
+           two parallel refreshes carrying the same token race —
+           the loser is rejected as invalid — and that rejection
+           used to be read as a dead login. Every caller now
+           awaits the ONE refresh already in flight.
+           refreshStale records whether the last failure was
+           Spotify rejecting the very token still stored (a
+           genuinely dead login), as opposed to a network failure
+           or a token a parallel refresh had already rotated
+           away — only the former may disconnect. */
+        var refreshPromise = null;
+        var refreshStale = false;
         function refreshAccess() {
           if (!state.refresh || !state.clientId) return Promise.resolve(false);
+          if (refreshPromise) return refreshPromise;
+          var usedToken = state.refresh;
+          refreshStale = false;
           var body = new URLSearchParams({
             grant_type: "refresh_token",
-            refresh_token: state.refresh,
+            refresh_token: usedToken,
             client_id: state.clientId
           });
-          return tokenRequest(body).then(function (j) { storeTokens(j); return true; })
-            .catch(function () { return false; });
+          refreshPromise = tokenRequest(body)
+            .then(function (j) { storeTokens(j); return true; })
+            .catch(function (e) {
+              refreshStale = !!e && e.code === "invalid_grant" && state.refresh === usedToken;
+              return false;
+            })
+            .then(function (ok) { refreshPromise = null; return ok; });
+          return refreshPromise;
         }
 
         function ensureToken() {
@@ -1777,8 +1833,37 @@
           stopPolling();
           wakeLockWanted = false;
           releaseWakeLock();
+          /* Leave the deck empty, not haunted: the old vinyl,
+             crate picks and track display used to sit there
+             behind the connect view after a disconnect, showing
+             a song that was no longer anyone's. Clear them with
+             the tokens, and close the deck's audio contexts. */
+          state.cratePool = []; state.cratePicks = []; state.queuePool = [];
+          state.cratePoolComplete = false; state.crateForContext = null;
+          state.crateMode = "random";
+          setNothingPlaying();
+          renderCrate();
+          closeCrackleCtx();
+          if (sfxCtx) { try { sfxCtx.close(); } catch (e) {} sfxCtx = null; sfxNoiseBuf = null; }
           setConnectedUI(false);
           toast("Disconnected from Spotify.");
+        }
+
+        /* Spotify rate limiting (HTTP 429): the answer carries a
+           Retry-After saying how long to back off, and polling
+           straight through the window only extends it. The
+           deadline is remembered here — the poll checks it before
+           firing — and the listener is told once per episode. */
+        var rateLimitUntil = 0;
+        function noteRateLimit(r) {
+          var secs = 0;
+          try { secs = parseInt(r.headers.get("Retry-After") || "", 10); } catch (e) {}
+          if (!isFinite(secs) || secs <= 0) secs = 5;
+          var until = Date.now() + secs * 1000;
+          if (until <= rateLimitUntil) return;
+          var fresh = rateLimitUntil <= Date.now();
+          rateLimitUntil = until;
+          if (fresh) toast("Spotify is rate-limiting just now — pausing requests for " + secs + "s.", 5000);
         }
 
         /* ============ Spotify API ============ */
@@ -1791,14 +1876,23 @@
               opts.headers["Content-Type"] = "application/json";
               opts.body = JSON.stringify(opts.body);
             }
-            return fetch("https://api.spotify.com/v1" + path, opts);
+            return fetchWithTimeout("https://api.spotify.com/v1" + path, opts, 10000);
           }).then(function (r) {
+            if (r.status === 429) noteRateLimit(r);
             if (r.status === 401) {
               return refreshAccess().then(function (ok) {
-                if (!ok) { disconnect(); throw new Error("not-connected"); }
+                if (!ok) {
+                  /* Only a refresh Spotify rejected as stale —
+                     the stored token itself is dead — may wipe
+                     the saved login. A network failure or a token
+                     race keeps it; the next call retries. */
+                  if (refreshStale) disconnect();
+                  throw new Error("not-connected");
+                }
                 opts.headers.Authorization = "Bearer " + state.access;
                 if (opts.body && typeof opts.body !== "string") opts.body = JSON.stringify(opts.body);
-                return fetch("https://api.spotify.com/v1" + path, opts);
+                return fetchWithTimeout("https://api.spotify.com/v1" + path, opts, 10000)
+                  .then(function (r2) { if (r2.status === 429) noteRateLimit(r2); return r2; });
               });
             }
             return r;
@@ -1912,6 +2006,17 @@
             state.deviceId = state.sdkDeviceId;
             state.deviceName = "Vinyl Player";
           }
+          /* From here on the event is only trusted when this
+             player is the device actually playing. After playback
+             moves to the phone the SDK keeps emitting state for
+             the track it still holds — usually paused — and
+             applying it overwrote the phone's playing state,
+             progress, shuffle and repeat for up to a poll cycle:
+             the page showed paused, the vinyl stopped, the lyrics
+             froze and the wake lock could drop while the music
+             played on. The poll speaks for the phone; the SDK
+             only speaks for itself. */
+          if (state.deviceId !== state.sdkDeviceId) return;
           state.shuffle = !!s.shuffle;
           state.repeat = s.repeat_mode === 2 ? "track" : s.repeat_mode === 1 ? "context" : "off";
           var changed = item.id !== state.trackId;
@@ -2008,14 +2113,30 @@
           return Math.max(0, p);
         }
 
+        /* One poll at a time, and every poll carries a sequence
+           number: on a slow connection a poll can outlast the 4s
+           interval, and without the guard the polls pile up and
+           can land out of order — an older answer overwriting a
+           newer one, the deck briefly showing the previous song.
+           A tick that finds a poll already in flight is skipped,
+           and a response that belongs to an older poll is dropped. */
+        var pollInFlight = false;
+        var pollSeq = 0;
         function poll() {
           if (!state.access) return;
+          /* Inside a 429 back-off window the poll stays quiet:
+             firing through it is what extends the rate limit. */
+          if (Date.now() < rateLimitUntil) return;
+          if (pollInFlight) return;
+          pollInFlight = true;
+          var seq = ++pollSeq;
           api("/me/player").then(function (r) {
+            if (seq !== pollSeq) return null;
             if (r.status === 204) { setNothingPlaying(); return null; }
             if (!r.ok) return null;
             return r.json();
           }).then(function (j) {
-            if (!j) return;
+            if (!j || seq !== pollSeq) return;
             if (j.device) {
               state.deviceId = j.device.id;
               state.deviceName = j.device.name || "";
@@ -2078,7 +2199,8 @@
               redealCrate();
             } else if (state.pollCount % 5 === 0) fetchQueue();
             else if ((state.lyricsState === "loading" || state.lyricsState === "failed") && state.lyricsTries < 3 && Date.now() - state.lyricsTs > 12000) fetchLyrics(item);
-          }).catch(function () { /* keep last known state; next poll retries */ });
+          }).catch(function () { /* keep last known state; next poll retries */ })
+            .then(function () { pollInFlight = false; });
         }
 
         function setNothingPlaying() {
@@ -2174,7 +2296,7 @@
             album_name: item.album ? item.album.name : "",
             duration: String(Math.round(durMs / 1000))
           });
-          fetch("https://lrclib.net/api/get?" + q.toString(), { headers: { Accept: "application/json" } })
+          fetchWithTimeout("https://lrclib.net/api/get?" + q.toString(), { headers: { Accept: "application/json" } }, 10000)
             .then(function (r) { if (!r.ok) throw new Error("nf"); return r.json(); })
             .then(function (j) {
               if (state.lyricsFor !== forId) return;
@@ -2185,19 +2307,35 @@
             .catch(function () {
               if (state.lyricsFor !== forId) return;
               var q2 = new URLSearchParams({ track_name: item.name || "", artist_name: artist });
-              fetch("https://lrclib.net/api/search?" + q2.toString(), { headers: { Accept: "application/json" } })
+              fetchWithTimeout("https://lrclib.net/api/search?" + q2.toString(), { headers: { Accept: "application/json" } }, 10000)
                 .then(function (r) { return r.ok ? r.json() : []; })
                 .then(function (arr) {
                   if (state.lyricsFor !== forId) return;
-                  var syncedHit = null, plainHit = null;
+                  /* Same-title songs are common (a cover, a live
+                     take, a radio edit), and the first hit used to
+                     win regardless — the wrong song's lyrics for
+                     the whole track. LRCLIB reports each hit's
+                     duration, so a hit within two seconds of this
+                     track's real length outranks one that merely
+                     shares the title; synced still beats plain
+                     within a tier. */
+                  var durSec = durMs / 1000;
+                  function durMatch(h) {
+                    return !!h && typeof h.duration === "number" && durSec > 0 && Math.abs(h.duration - durSec) <= 2;
+                  }
+                  var syncedHit = null, plainHit = null, syncedDur = null, plainDur = null;
                   if (Array.isArray(arr)) {
                     for (var i = 0; i < arr.length; i++) {
-                      if (!syncedHit && arr[i].syncedLyrics) syncedHit = arr[i];
-                      if (!plainHit && arr[i].plainLyrics) plainHit = arr[i];
+                      var h = arr[i];
+                      if (!h) continue;
+                      if (h.syncedLyrics) { if (!syncedHit) syncedHit = h; if (!syncedDur && durMatch(h)) syncedDur = h; }
+                      if (h.plainLyrics) { if (!plainHit) plainHit = h; if (!plainDur && durMatch(h)) plainDur = h; }
                     }
                   }
-                  if (syncedHit) setSyncedLines(syncedHit.syncedLyrics);
-                  else if (plainHit) setPlainLines(plainHit.plainLyrics, durMs);
+                  var useSynced = syncedDur || syncedHit, usePlain = plainDur || plainHit;
+                  if (syncedDur || plainDur) { useSynced = syncedDur; usePlain = plainDur; }
+                  if (useSynced) setSyncedLines(useSynced.syncedLyrics);
+                  else if (usePlain) setPlainLines(usePlain.plainLyrics, durMs);
                   else { state.lyricsState = "empty"; setLyricNote("No synced lyrics for this track."); }
                 })
                 .catch(function () {
@@ -2401,6 +2539,7 @@
           $("#deck").classList.toggle("playing", state.playing);
           syncCrackle();
           syncWakeLock();
+          kickEq();
           $("#playIcon").style.display = state.playing ? "none" : "block";
           $("#pauseIcon").style.display = state.playing ? "block" : "none";
         }
@@ -2613,6 +2752,7 @@
              or stopped deck has nothing audible to fade. */
           var userVol = state.volume;
           var doFade = !!state.playing && !isStop;
+          var pausedChange = !state.playing && !isStop;
           /* Phase timings (ms), overlapping where the mockup
              overlapped them, for ~3s end to end on a swap. */
           var t = 0;
@@ -2670,19 +2810,33 @@
           t += 750;
           /* 5 — swing in to the outer groove (aimed at wherever
              the song actually is by the time the needle lands —
-             a few seconds in still reads as the outer groove). */
-          animLater(function () { setArm(grooveAngle(), true, 650); }, t, token);
-          t += 650;
-          /* 6 — lower onto the record; the music fades back in
-             the moment the needle lands. */
-          animLater(function () {
-            setArm(grooveAngle(), false, 350);
-            if (doFade) fadeDeviceVolume(0, userVol, 350, token);
-          }, t, token);
-          t += 350;
-          /* The lowering has finished — the needle is on the
-             record: a soft needle-drop click as it lands. */
-          animLater(function () { playDeckSound("needle"); }, t, token);
+             a few seconds in still reads as the outer groove).
+             A change that arrives while paused skips this and
+             the lowering below entirely: there is no needle drop
+             to perform for a song that isn't playing, and running
+             them only lowered the arm onto the record to no
+             purpose before it settled again. The record still
+             swaps; the arm simply stays home until play resumes. */
+          if (!pausedChange) {
+            animLater(function () { setArm(grooveAngle(), true, 650); }, t, token);
+            t += 650;
+            /* 6 — lower onto the record; the music fades back in
+               the moment the needle lands. */
+            animLater(function () {
+              setArm(grooveAngle(), false, 350);
+              /* Paused mid-sequence: the music is not coming
+                 back on, so don't fade the device volume back
+                 up for a needle drop nobody hears —
+                 finishVinylAnimation's safety net restores the
+                 volume instead. */
+              if (doFade && state.playing) fadeDeviceVolume(0, userVol, 350, token);
+            }, t, token);
+            t += 350;
+            /* The lowering has finished — the needle is on the
+               record: a soft needle-drop click as it lands, but
+               only when something is actually playing. */
+            animLater(function () { if (state.playing) playDeckSound("needle"); }, t, token);
+          }
           animLater(function () {
             v.classList.remove("vinyl-enter");
             finishVinylAnimation(token);
@@ -2763,7 +2917,13 @@
                   if (!others.length) {
                     /* No other device is awake: start on the in-page
                        player. Only when it isn't ready or the transfer
-                       fails do we ask for the phone's Spotify app. */
+                       fails do we ask for the phone's Spotify app.
+                       The getDevices() wait since the tap can outlive
+                       the browser's user-gesture window, so the SDK
+                       player is re-resolved and its element
+                       re-activated here, after the gap, before the
+                       transfer asks it to make sound. */
+                    pokeSdkAudio();
                     startOnSdkPlayer(function (ok) {
                       if (!ok) {
                         toast("No Spotify device awake. Open the Spotify app on your phone, then tap play again.", 6000);
@@ -2776,11 +2936,15 @@
                   if (!pick) for (i = 0; i < others.length; i++) if (others[i].type === "Smartphone") { pick = others[i]; break; }
                   if (!pick) pick = others[0];
                   api("/me/player", { method: "PUT", body: { device_ids: [pick.id], play: true } })
-                    .then(function () { state.deviceId = pick.id; state.deviceName = pick.name; setTimeout(poll, 700); })
+                    .then(function (r2) {
+                      if (r2 && r2.ok) { state.deviceId = pick.id; state.deviceName = pick.name; setTimeout(poll, 700); }
+                      else toast("Could not start playback on " + pick.name + ".");
+                    })
                     .catch(function () { toast("Could not start playback on " + pick.name + "."); });
                 });
                 return;
               }
+              if (!r.ok) { toast("Spotify couldn't start playback just then — try again."); return; }
               state.playing = true; state.baseTs = Date.now();
               renderPlayState();
               setTimeout(poll, 700);
@@ -2801,8 +2965,11 @@
         function skip(path) {
           if (needConnection()) return;
           pokeSdkAudio();
-          api(path, { method: "POST" }).then(function () { setTimeout(poll, 600); })
-            .catch(function () { toast("Could not reach Spotify."); });
+          api(path, { method: "POST" }).then(function (r) {
+            if (r && r.ok) { setTimeout(poll, 600); return; }
+            if (r && r.status === 403) { toast("Spotify Premium is required for playback control."); return; }
+            toast("Spotify couldn't skip just then — try again.");
+          }).catch(function () { toast("Could not reach Spotify."); });
         }
 
         $("#playBtn").addEventListener("click", togglePlay);
@@ -2815,18 +2982,23 @@
         $("#shuffleBtn").addEventListener("click", function () {
           if (needConnection()) return;
           var next = !state.shuffle;
-          api("/me/player/shuffle?state=" + next, { method: "PUT" }).then(function () {
-            state.shuffle = next; $("#shuffleBtn").classList.toggle("on", next);
+          api("/me/player/shuffle?state=" + next, { method: "PUT" }).then(function (r) {
+            /* The button only lights when Spotify accepted the
+               change — state flips on r.ok, never on hope. */
+            if (r && r.ok) { state.shuffle = next; $("#shuffleBtn").classList.toggle("on", next); }
+            else if (r && r.status === 403) toast("Spotify Premium is required for playback control.");
           }).catch(function () {});
         });
         $("#repeatBtn").addEventListener("click", function () {
           if (needConnection()) return;
           var order = { off: "context", context: "track", track: "off" };
           var next = order[state.repeat] || "context";
-          api("/me/player/repeat?state=" + next, { method: "PUT" }).then(function () {
-            state.repeat = next;
-            $("#repeatBtn").classList.toggle("on", next !== "off");
-            toast(next === "off" ? "Repeat off" : next === "context" ? "Repeat all" : "Repeat one");
+          api("/me/player/repeat?state=" + next, { method: "PUT" }).then(function (r) {
+            if (r && r.ok) {
+              state.repeat = next;
+              $("#repeatBtn").classList.toggle("on", next !== "off");
+              toast(next === "off" ? "Repeat off" : next === "context" ? "Repeat all" : "Repeat one");
+            } else if (r && r.status === 403) toast("Spotify Premium is required for playback control.");
           }).catch(function () {});
         });
 
@@ -2884,7 +3056,16 @@
           d = Math.max(0, Math.min(100, d));
           if (d <= 0) return 0;
           if (d >= 100) return 100;
-          return Math.max(0, Math.min(100, Math.round(100 * (1 + Math.log10(d / 100) / 1.5))));
+          var v = Math.round(100 * (1 + Math.log10(d / 100) / 1.5));
+          /* The taper curve bottoms out at device 3 — that is
+             where slider 1–2 lands — so device 1–3 have no exact
+             inverse on the curve: the raw formula puts them at
+             or below zero, and a fader set to 1–2% snapped to
+             mute on the next device report. Any volume the
+             device can actually be heard at must come back as
+             at least 1 on the slider. */
+          if (v < 1) v = 1;
+          return Math.min(100, v);
         }
         function renderVolume() {
           var v = Math.max(0, Math.min(100, Math.round(state.volume)));
@@ -2905,9 +3086,15 @@
            window, is accepted as usual — turning the device's own
            volume control still re-syncs the slider a moment later. */
         function volReportStale(reported) {
-          return state.volExpected !== null &&
-            Date.now() - state.volSentAt < 2500 &&
-            Math.abs(reported - state.volExpected) > 2;
+          if (state.volExpected === null) return false;
+          if (Date.now() - state.volSentAt >= 2500) return false;
+          /* The comparison runs in slider units, not device
+             units: at the quiet end of the taper two device
+             points span more than ten slider points, so the old
+             device-unit tolerance let a pre-send reading through
+             there and snapped the fader whole detents away from
+             the low setting it had just been given. */
+          return Math.abs(untaperVolume(reported) - untaperVolume(state.volExpected)) > 2;
         }
         function sendVolume() {
           if (!state.access) return;
@@ -2958,6 +3145,13 @@
         function setVolume(v) {
           v = Math.max(0, Math.min(100, Math.round(v)));
           state.volume = v;
+          /* The fader's resting place is the listener's own
+             setting, so it is remembered on this device and
+             restored on the next load instead of resetting to
+             50 every time. (Volume reports synced in from a
+             device elsewhere don't overwrite the remembered
+             setting — only the fader writes it.) */
+          LS.set("vp_volume", String(v));
           renderVolume();
           if (!state.access) return;
           clearTimeout(volDebounce);
@@ -3088,7 +3282,11 @@
           vDrag.ang = a;
           vDrag.moved += Math.abs(d);
           if (!state.duration) return;
-          if (vDrag.moved > 4) {
+          /* Mid-swap the record is travelling, so a drag must not
+             scrub it — but a tap (below the movement threshold)
+             still toggles play, so pausing stays live for the
+             whole choreography. */
+          if (vDrag.moved > 4 && !vinylAnimBusy) {
             vinylEl.classList.add("scrubbing");
             if (!seekScrubbing) seekScrubPct = currentSeekPct();
             previewSeek(seekScrubPct + ((d / 360) * 45000 / state.duration) * 100);
@@ -3097,7 +3295,11 @@
         });
         function endVinylDrag() {
           if (!vDrag) return;
-          var wasTap = vDrag.moved <= 4 && (Date.now() - vDrag.t) < 500;
+          /* A tap is a press that barely moved — however long it
+             was held. The old under-500ms test swallowed a
+             deliberate slow tap whole: too still to scrub, too
+             slow to count as a tap, so nothing happened at all. */
+          var wasTap = vDrag.moved <= 4;
           vDrag = null;
           vinylEl.classList.remove("scrubbing");
           if (seekScrubbing) commitSeek();
@@ -3401,7 +3603,7 @@
            each original line only when it actually differs — an
            English song translates to itself, so nothing shows. */
         function gtxTranslate(q) {
-          return fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q=" + encodeURIComponent(q))
+          return fetchWithTimeout("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q=" + encodeURIComponent(q), null, 10000)
             .then(function (r) { if (!r.ok) throw new Error("tr"); return r.json(); })
             .then(function (j) {
               var out = "";
@@ -3422,7 +3624,14 @@
           var results = [];
           var chain = Promise.resolve();
           chunks.forEach(function (chunk) {
-            chain = chain.then(function () { return gtxTranslate(chunk.join("\n")); })
+            chain = chain.then(function () {
+              /* The track moved on while earlier chunks were in
+                 flight: stop asking (each request already times
+                 out at 10s via fetchWithTimeout) instead of
+                 chaining translations for a song that's gone. */
+              if (state.lyricsFor !== forId) return null;
+              return gtxTranslate(chunk.join("\n"));
+            })
               .then(function (out) { results.push(out); })
               .catch(function () { results.push(null); });
           });
@@ -3457,7 +3666,7 @@
         var romajiOn = LS.get("vp_romaji") !== "0";
         var romajiFor = null;
         function gtxRomaji(q) {
-          return fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&dt=rm&q=" + encodeURIComponent(q))
+          return fetchWithTimeout("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&dt=rm&q=" + encodeURIComponent(q), null, 10000)
             .then(function (r) { if (!r.ok) throw new Error("rm"); return r.json(); })
             .then(function (j) {
               if (!j || (j[2] !== "ja" && j[2] !== "ko")) return "";
@@ -3481,7 +3690,14 @@
           var got = {};
           var chain = Promise.resolve();
           texts.forEach(function (t) {
-            chain = chain.then(function () { return gtxRomaji(t); })
+            chain = chain.then(function () {
+              /* Same cancellation as the translation chain: a
+                 track change stops the per-line readings still
+                 queued instead of letting them run on for a song
+                 that's gone. */
+              if (state.lyricsFor !== forId) return "";
+              return gtxRomaji(t);
+            })
               .then(function (rm) { if (rm) got[t] = rm; })
               .catch(function () {});
           });
@@ -3662,6 +3878,12 @@
                 addPageItems(j.items);
                 if (state.crateForContext !== state.contextUri) return;
                 if (j.next && offset + 100 < 1000) return page(offset + 100, 0);
+                /* The list ended — or the 1000-track cap stopped
+                   the paging with more still beyond it. The cap
+                   counts as a complete read: if it didn't, the
+                   gate at the top would re-read the whole playlist
+                   every 15 seconds forever, because a capped read
+                   can never reach the end of the list. */
                 readComplete = true;
               })
               .catch(function () {
@@ -3923,7 +4145,7 @@
         function dealCrateMilgramSmart() {
           state.crateMode = "milgram";
           if (state.milgramPoolComplete || milgramDealPool().length >= 3) {
-            dealMilgramFromPool();
+            if (dealMilgramFromPool() > 0) playDeckSound("flick");
             /* A stale or partial snapshot still deals instantly;
                refresh it in the background so the next tap draws
                on the current list. */
@@ -3943,6 +4165,7 @@
         }
         function finishMilgramDeal(readComplete) {
           var dealt = dealMilgramFromPool();
+          if (dealt > 0) playDeckSound("flick");
           if (dealt >= 3) return;
           if (dealt > 0) {
             toast(readComplete
@@ -4014,6 +4237,10 @@
                     });
                   });
                   if (j.next && offset + 100 < 1000) return page(offset + 100, 0);
+                  /* List ended, or the 1000-track cap did — the
+                     cap counts as complete, as in the crate read,
+                     so a capped pool is cached instead of being
+                     re-read on every caller. */
                   readComplete = true;
                 })
                 .catch(function () {
@@ -4051,7 +4278,7 @@
           if (!state.milgramPending) return;
           if (milgramDealPool().length < 3) return;
           state.milgramPending = false;
-          dealMilgramFromPool();
+          if (dealMilgramFromPool() > 0) playDeckSound("flick");
         }
         /* The pick ids the crate last rendered, in order. A render
            whose picks differ from these is a fresh deal — the dice,
@@ -4131,16 +4358,15 @@
             var path = "/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : "");
             api(path, { method: "PUT", body: body }).then(function (r) {
               if (r && r.status === 403) { toast("Spotify Premium is required for playback control."); return; }
-              /* A new song is starting from the crate: deal a fresh
-                 three straight away (the track-change deal in the poll
-                 covers the same moment a beat later). */
-              redealCrate();
               if (r && r.status === 404) {
                 startOnSdkPlayer(function (ok) {
                   if (ok) {
                     setTimeout(function () {
                       var retryPath = "/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : "");
-                      api(retryPath, { method: "PUT", body: body }).then(function () { setTimeout(poll, 700); }).catch(function () {});
+                      api(retryPath, { method: "PUT", body: body }).then(function (r2) {
+                        if (r2 && r2.ok) { redealCrate(); setTimeout(poll, 700); }
+                        else toast("Spotify couldn't play that song — try again.");
+                      }).catch(function () { toast("Could not reach Spotify to play that song."); });
                     }, 500);
                   } else {
                     toast("No Spotify device awake. Open the Spotify app on your phone, then try again.", 6000);
@@ -4148,6 +4374,11 @@
                 });
                 return;
               }
+              if (!r || !r.ok) { toast("Spotify couldn't play that song — try again."); return; }
+              /* A new song is starting from the crate: deal a fresh
+                 three straight away (the track-change deal in the poll
+                 covers the same moment a beat later). */
+              redealCrate();
               setTimeout(poll, 700);
             }).catch(function () { toast("Could not reach Spotify to play that song."); });
           }
@@ -4303,7 +4534,9 @@
               return;
             }
             state.crateMode = "random";
-            if (!dealCrateArtist()) {
+            if (dealCrateArtist()) {
+              playDeckSound("flick");
+            } else {
               var who = currentArtistNames()[0] || state.artist || "this artist";
               toast("No other songs by " + who + " in this playlist.");
             }
@@ -4465,7 +4698,7 @@
              involved, so shuffle / repeat / playback state can't
              affect it. Its content entries carry the Spotify track
              ID in href — prefer the entry that names this track. */
-          fetch("https://api.reccobeats.com/v1/audio-features?ids=" + encodeURIComponent(trackId), { headers: { Accept: "application/json" } })
+          fetchWithTimeout("https://api.reccobeats.com/v1/audio-features?ids=" + encodeURIComponent(trackId), { headers: { Accept: "application/json" } }, 10000)
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (j) {
               var f = null;
@@ -4475,7 +4708,12 @@
                   var c = j.content[i];
                   if (c && typeof c.tempo === "number" && c.tempo > 0 && c.href && c.href.indexOf(trackId) !== -1) { pick = c; break; }
                 }
-                if (!pick && typeof j.content[0].tempo === "number" && j.content[0].tempo > 0) pick = j.content[0];
+                /* No fallback to content[0]: when no entry in the
+                   reply names this track, that first entry is some
+                   other song, and its tempo would be displayed —
+                   and pulsed to — as this one's. No match means no
+                   tempo from here: the Spotify audio-features call
+                   below gets its chance, then the honest "---". */
                 if (pick) f = { tempo: pick.tempo, energy: featNum(pick.energy), dance: featNum(pick.danceability) };
               }
               return f;
@@ -4573,7 +4811,10 @@
                     artist: t.artists ? t.artists.map(function (a) { return a.name; }).join(", ") : ""
                   });
                 });
-                if (j.next && offset < 100) return page(offset + 50);
+                /* Keep paging while Spotify says there is more:
+                   the old offset stop truncated albums past 150
+                   tracks (long albums, box sets). */
+                if (j.next) return page(offset + 50);
                 return tracks;
               });
           }
@@ -4666,15 +4907,20 @@
               startOnSdkPlayer(function (ok) {
                 if (ok) {
                   setTimeout(function () {
-                    api(path, { method: "PUT", body: body }).then(function () { setTimeout(poll, 700); }).catch(function () {});
+                    api(path, { method: "PUT", body: body }).then(function (r2) {
+                      if (r2 && r2.ok) setTimeout(poll, 700);
+                      else toast("Spotify couldn't play that song — try again.");
+                    }).catch(function () { toast("Could not reach Spotify to play that song."); });
                   }, 500);
                 } else {
                   toast("No Spotify device awake. Open the Spotify app on your phone, then try again.", 6000);
                 }
               });
-            } else {
-              setTimeout(poll, 700);
+              closeTracklist();
+              return;
             }
+            if (!r || !r.ok) { toast("Spotify couldn't play that song — try again."); return; }
+            setTimeout(poll, 700);
             closeTracklist();
           }).catch(function () { toast("Could not reach Spotify to play that song."); });
         }
@@ -4797,9 +5043,24 @@
           }
         }
         var eqReduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-        function eqLoop(ts) {
+        var eqRunning = false;
+        function eqShouldRun() {
+          return !eqReduced && !!state.access && !!state.playing && !document.hidden;
+        }
+        function eqSettled() {
+          for (var i = 0; i < eqHeights.length; i++) {
+            if (Math.abs(eqHeights[i] - 2) > 0.15) return false;
+          }
+          return true;
+        }
+        function kickEq() {
+          if (eqRunning || eqReduced || !eqBars.length) return;
+          eqRunning = true;
           requestAnimationFrame(eqLoop);
-          if (eqReduced || !eqBars.length) return;
+        }
+        function eqLoop(ts) {
+          if (!eqRunning) return;
+          if (eqReduced || !eqBars.length) { eqRunning = false; return; }
           eqBuildShape();
           var bpm = typeof state.bpm === "number" && state.bpm > 0 ? state.bpm : 72;
           var beats = ts * 0.001 * bpm / 60;
@@ -4824,8 +5085,19 @@
               eqSweepEl.style.opacity = "0";
             }
           }
+          /* The loop used to re-arm itself forever — paused,
+             stopped, even disconnected behind the connect view —
+             writing bar heights sixty times a second for nothing.
+             It now keeps going only while music is playing, or
+             while the bars are still settling flat after a pause,
+             and then stops; kickEq() (from renderPlayState and
+             the visibility handler) restarts it when playback
+             resumes. The sweep's phase stays anchored to the
+             clock as before — tempo-matched, not beat-aligned. */
+          if (eqShouldRun() || !eqSettled()) requestAnimationFrame(eqLoop);
+          else eqRunning = false;
         }
-        requestAnimationFrame(eqLoop);
+        kickEq();
 
         /* ============ deck finish (Settings → Deck) ============
            Nine finishes: seven woods (ash, maple, oak, cherry,
@@ -4910,10 +5182,30 @@
           } catch (e) {}
         }
         function stopCrackle() {
-          if (!crackleSrc) return;
-          try { crackleSrc.stop(); } catch (e) {}
-          try { crackleSrc.disconnect(); } catch (e) {}
-          crackleSrc = null;
+          if (crackleSrc) {
+            try { crackleSrc.stop(); } catch (e) {}
+            try { crackleSrc.disconnect(); } catch (e) {}
+            crackleSrc = null;
+          }
+          /* Nothing is sounding through the context now: park it
+             suspended instead of leaving it running idle. The
+             deck sounds share it when it exists and resume it
+             whenever they fire. */
+          if (crackleCtx && crackleCtx.state === "running") {
+            try { crackleCtx.suspend(); } catch (e) {}
+          }
+        }
+        /* Fully close the crackle context — when the Crackle
+           toggle goes off, and on disconnect — so an idle deck
+           holds no live audio context at all. A fresh one is
+           built the next time crackle starts. */
+        function closeCrackleCtx() {
+          stopCrackle();
+          if (crackleCtx) {
+            try { crackleCtx.close(); } catch (e) {}
+            crackleCtx = null;
+            crackleGainNode = null;
+          }
         }
         function syncCrackle() {
           if (crackleOn && state.playing) startCrackle(); else stopCrackle();
@@ -4930,6 +5222,7 @@
           crackleOn = b.getAttribute("data-on") === "1";
           LS.set("vp_crackle", crackleOn ? "1" : "0");
           syncCrackleSeg();
+          if (!crackleOn) closeCrackleCtx();
           syncCrackle();
         });
         syncCrackleSeg();
@@ -5022,6 +5315,7 @@
             })(k);
           }
         }
+        var sfxLastAt = 0;
         function playDeckSound(name) {
           if (!deckSoundsOn) return;
           if (!(state.volume > 0)) return;
@@ -5029,6 +5323,18 @@
           if (!ctx) return;
           try {
             if (ctx.state === "suspended") ctx.resume();
+            sfxLastAt = Date.now();
+            /* A standalone effects context (not the one crackle
+               is using) goes back to sleep once the sound has
+               finished, so the deck holds no running audio
+               context at idle; the next sound resumes it. */
+            if (ctx === sfxCtx) {
+              setTimeout(function () {
+                if (sfxCtx === ctx && ctx.state === "running" && Date.now() - sfxLastAt >= 650) {
+                  try { ctx.suspend(); } catch (e) {}
+                }
+              }, 700);
+            }
             var t0 = ctx.currentTime + 0.01;
             /* Well below the music, easing down a little as the
                fader does. */
@@ -5137,22 +5443,31 @@
         function cancelSleepTimer(announce) {
           stopSleepTick();
           sleepEndAt = 0;
+          LS.del("vp_sleep_end");
           sleepFading = false;
           syncSleepSeg(0);
           updateSleepUI();
           if (announce) toast("Sleep timer cancelled.");
         }
-        function setSleepTimer(mins) {
+        function armSleepTick() {
           stopSleepTick();
-          sleepFading = false;
-          syncSleepSeg(mins);
-          if (!mins) { sleepEndAt = 0; updateSleepUI(); return; }
-          sleepEndAt = Date.now() + mins * 60000;
-          updateSleepUI();
           sleepTick = setInterval(function () {
             if (Date.now() >= sleepEndAt) startSleepFade();
             else updateSleepUI();
           }, 500);
+        }
+        function setSleepTimer(mins) {
+          stopSleepTick();
+          sleepFading = false;
+          syncSleepSeg(mins);
+          if (!mins) { sleepEndAt = 0; LS.del("vp_sleep_end"); updateSleepUI(); return; }
+          sleepEndAt = Date.now() + mins * 60000;
+          /* The deadline is remembered on this device: a reload —
+             including the full-page trip out to Spotify's login
+             and back — no longer kills a running timer. */
+          LS.set("vp_sleep_end", String(sleepEndAt));
+          updateSleepUI();
+          armSleepTick();
           toast("Sleep timer set — " + mins + " minutes.");
         }
         function startSleepFade() {
@@ -5178,6 +5493,7 @@
                 sendVolume();
               }, 900);
               sleepEndAt = 0;
+              LS.del("vp_sleep_end");
               sleepFading = false;
               syncSleepSeg(0);
               updateSleepUI();
@@ -5200,6 +5516,21 @@
         });
         $("#sleepCancelBtn").addEventListener("click", function () { cancelSleepTimer(true); });
         updateSleepUI();
+        /* Restore a sleep timer that was still running when the
+           page went away — a reload, or the round trip out to
+           Spotify's login and back. A deadline that already
+           passed while the page was closed is simply dropped:
+           the music was never playing under this page's watch
+           to fade out. */
+        (function restoreSleepTimer() {
+          var end = parseInt(LS.get("vp_sleep_end") || "0", 10);
+          if (!end) return;
+          if (end <= Date.now()) { LS.del("vp_sleep_end"); return; }
+          sleepEndAt = end;
+          syncSleepSeg(-1);
+          updateSleepUI();
+          armSleepTick();
+        })();
 
         /* ============ search (top half) ============
            The magnifier beside Full screen opens a sheet over the top
@@ -5263,27 +5594,56 @@
         function fetchAlsonPlaylist(done) {
           done = done || function () {};
           if (!state.access) { done(); return; }
-          if (state.alsonFetchedAt && Date.now() - state.alsonFetchedAt < 300000) { done(); return; }
+          /* A complete read is trusted for five minutes. An
+             incomplete one — a page that failed even after its
+             retries — is only trusted for a few seconds, so the
+             next caller re-reads rather than matching search taps
+             against a list with a hole in it for five minutes:
+             the same completeness rule the crate pool reads by.
+             A failed page at offset 500 would otherwise drop the
+             MILGRAM block (positions 553–602) out of this list
+             until the cache expired, and every search tap on one
+             of those songs would miss its in-playlist match. */
+          if (state.alsonFetchedAt && Date.now() - state.alsonFetchedAt < (state.alsonComplete ? 300000 : 15000)) { done(); return; }
           state.alsonWaiters.push(done);
           if (state.alsonFetching) return;
           state.alsonFetching = true;
-          function finish() {
+          function finish(complete) {
             state.alsonFetching = false;
             state.alsonFetchedAt = Date.now();
+            state.alsonComplete = !!complete;
             var waiters = state.alsonWaiters;
             state.alsonWaiters = [];
             waiters.forEach(function (fn) { fn(); });
           }
-          api("/me/playlists?limit=50").then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (j) {
-              var pl = null;
-              if (j && j.items) {
+          /* Page through the listener's playlists until "alson"
+             turns up: the old single ?limit=50 lookup silently
+             missed it the moment it fell past the first fifty
+             playlists, and search fell back to context-less
+             single-song play. answered says whether Spotify
+             responded at all — "no such playlist" only counts
+             as a complete answer when it did. */
+          function findAlson(offset) {
+            return api("/me/playlists?limit=50&offset=" + offset)
+              .then(function (r) { return r.ok ? r.json() : null; })
+              .then(function (j) {
+                if (!j || !j.items) return { pl: null, answered: false };
                 for (var i = 0; i < j.items.length; i++) {
                   var it = j.items[i];
-                  if (it && it.name && String(it.name).trim().toLowerCase() === "alson") { pl = it; break; }
+                  if (it && it.name && String(it.name).trim().toLowerCase() === "alson") return { pl: it, answered: true };
                 }
+                if (j.next) return findAlson(offset + 50);
+                return { pl: null, answered: true };
+              });
+          }
+          findAlson(0)
+            .then(function (res) {
+              var pl = res.pl;
+              if (!pl || !pl.id) {
+                state.alsonUri = null; state.alsonId = null; state.alsonTracks = [];
+                finish(res.answered);
+                return;
               }
-              if (!pl || !pl.id) { state.alsonUri = null; state.alsonId = null; state.alsonTracks = []; finish(); return; }
               state.alsonUri = pl.uri || null;
               state.alsonId = pl.id;
               var tracks = [];
@@ -5291,23 +5651,43 @@
                  reads: the old 300-track stop left every song past
                  300 — all of the MILGRAM ones included — out of
                  this list, so search taps on them missed the
-                 in-playlist match searchPlayBody looks for. */
-              function page(offset) {
+                 in-playlist match searchPlayBody looks for. A page
+                 that fails is retried before it may end the read,
+                 exactly as the crate reads do, and the read only
+                 counts as complete when the paging reaches the
+                 end of the list. */
+              function page(offset, attempt) {
                 return api("/playlists/" + encodeURIComponent(pl.id) + "/items?limit=100&offset=" + offset)
                   .then(function (r) { return r.ok ? r.json() : null; })
                   .then(function (tj) {
-                    if (!tj || !tj.items) return;
+                    if (!tj || !tj.items) {
+                      if (attempt < 2) return pageRetryPause().then(function () { return page(offset, attempt + 1); });
+                      return false;
+                    }
                     tj.items.forEach(function (item) {
                       var t = item && (item.item || item.track);
                       if (t && t.uri && !t.is_local) tracks.push({ id: t.id || "", uri: t.uri });
                     });
-                    if (tj.next && offset + 100 < 1000) return page(offset + 100);
+                    if (tj.next) {
+                      if (offset + 100 < 1000) return page(offset + 100, 0);
+                      /* The 1000-track cap stopped the paging, not
+                         a failure: count the read complete (as the
+                         crate reads do), or this list is only
+                         trusted for seconds and re-read in full on
+                         every caller for as long as the playlist
+                         stays past a thousand tracks. */
+                      return true;
+                    }
+                    return true;
                   })
-                  .catch(function () {});
+                  .catch(function () {
+                    if (attempt < 2) return pageRetryPause().then(function () { return page(offset, attempt + 1); });
+                    return false;
+                  });
               }
-              page(0).then(function () { state.alsonTracks = tracks; finish(); });
+              page(0, 0).then(function (complete) { state.alsonTracks = tracks; finish(complete); });
             })
-            .catch(function () { finish(); });
+            .catch(function () { finish(false); });
         }
         function searchPlayBody(track) {
           if (state.alsonUri && state.alsonTracks.length) {
@@ -5317,7 +5697,9 @@
               else uris.push(state.alsonTracks[i].uri);
             }
             if (inList) return { body: { context_uri: state.alsonUri, offset: { uri: track.uri } }, viaAlson: true };
-            return { body: { uris: uris.slice(0, 200) }, viaAlson: true };
+            /* Capped at 100 URIs: that is the most a single play
+               call can be trusted to accept. */
+            return { body: { uris: uris.slice(0, 100) }, viaAlson: true };
           }
           /* No "alson" playlist to lead back into: keep the old
              lifeline of playing inside the playlist already on the
@@ -5340,26 +5722,37 @@
             var pick = searchPlayBody(track);
             var body = pick.body;
             var path = "/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : "");
+            var successMsg = pick.viaAlson
+              ? "Playing “" + track.title + "” — next up, your “alson” playlist."
+              : "Playing “" + track.title + "”.";
             api(path, { method: "PUT", body: body }).then(function (r) {
               if (r && r.status === 403) { toast("Spotify Premium is required for playback control."); return; }
               if (r && r.status === 404) {
+                /* No device awake: start the in-page player, then
+                   retry the play on it — and only call it success
+                   when the retry itself lands. The "Playing…"
+                   toast used to fire whatever Spotify answered,
+                   including errors that played nothing. */
                 startOnSdkPlayer(function (ok) {
                   if (ok) {
                     setTimeout(function () {
                       var retryPath = "/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : "");
-                      api(retryPath, { method: "PUT", body: body }).then(function () { setTimeout(poll, 700); }).catch(function () {});
+                      api(retryPath, { method: "PUT", body: body }).then(function (r2) {
+                        if (r2 && r2.ok) { setTimeout(poll, 700); toast(successMsg); }
+                        else toast("Spotify couldn't play that song — try again.");
+                      }).catch(function () { toast("Could not reach Spotify to play that song."); });
                     }, 500);
                   } else {
                     toast("No Spotify device awake. Open the Spotify app on your phone, then try again.", 6000);
                   }
                 });
-              } else {
-                setTimeout(poll, 700);
+                closeSearch();
+                return;
               }
+              if (!r || !r.ok) { toast("Spotify couldn't play that song — try again."); return; }
+              setTimeout(poll, 700);
               closeSearch();
-              toast(pick.viaAlson
-                ? "Playing “" + track.title + "” — next up, your “alson” playlist."
-                : "Playing “" + track.title + "”.");
+              toast(successMsg);
             }).catch(function () { toast("Could not reach Spotify to play that song."); });
           });
         }
@@ -5586,9 +5979,18 @@
             history.replaceState({}, "", REDIRECT_URI);
           }
           if (code) {
-            history.replaceState({}, "", REDIRECT_URI);
             exchangeCode(code).then(function (ok) {
-              if (ok) { setConnectedUI(true); startPolling(); initSdkPlayer(); }
+              /* The code is stripped from the address bar only
+                 once the exchange has succeeded: it used to be
+                 wiped up front, so a failed exchange (a flaky
+                 connection at the wrong second) lost the code
+                 with it and the login had to start over from
+                 scratch. Left in place, a reload simply retries
+                 the same code. */
+              if (ok) {
+                history.replaceState({}, "", REDIRECT_URI);
+                setConnectedUI(true); startPolling(); initSdkPlayer();
+              }
             });
             return;
           }
@@ -5614,6 +6016,7 @@
           }
         }
         document.addEventListener("visibilitychange", function () {
+          if (!document.hidden) kickEq();
           if (!document.hidden && state.access) poll();
           /* The system releases the wake lock whenever the page
              goes hidden; if music is still playing when the page
