@@ -1500,6 +1500,16 @@
         </div>
 
         <div class="set">
+          <span class="set-name" id="deckSoundsLabel">Deck sounds</span>
+          <div class="set-ctl">
+            <div class="seg" id="deckSoundsSeg" role="group" aria-labelledby="deckSoundsLabel">
+              <button type="button" data-on="1" class="on">On</button>
+              <button type="button" data-on="0">Off</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="set">
           <span class="set-name" id="romajiLabel">Romaji</span>
           <div class="set-ctl">
             <div class="seg" id="romajiSeg" role="group" aria-labelledby="romajiLabel">
@@ -2606,6 +2616,9 @@
             t += 550;
             animLater(function () { setArm(0, false, 200); }, t, token);
             t += 200;
+            /* The arm has settled onto its rest post: a soft
+               mechanical click at exactly that moment. */
+            animLater(function () { playDeckSound("rest"); }, t, token);
             if (isStop) {
               /* Playback has stopped: the arm parks at rest and
                  the record stays on the platter under it — only
@@ -2655,6 +2668,9 @@
             if (doFade) fadeDeviceVolume(0, userVol, 350, token);
           }, t, token);
           t += 350;
+          /* The lowering has finished — the needle is on the
+             record: a soft needle-drop click as it lands. */
+          animLater(function () { playDeckSound("needle"); }, t, token);
           animLater(function () {
             v.classList.remove("vinyl-enter");
             finishVinylAnimation(token);
@@ -4242,6 +4258,7 @@
             }
             state.crateMode = "random";
             dealCrate();
+            playDeckSound("flick");
           });
         }
         var crateArtistBtn = $("#crateArtistBtn");
@@ -4889,6 +4906,144 @@
           syncCrackle();
         });
         syncCrackleSeg();
+
+        /* ============ deck sounds ============
+           Three tiny mechanical sounds, synthesised with WebAudio
+           — no audio files. A soft click the moment the needle
+           lands at the end of the vinyl-change choreography, a
+           matching click when the arm settles back onto its rest
+           post, and a card-flick snap when the dice deals a fresh
+           three into the crate. Each is a few dozen milliseconds
+           of shaped noise (plus a low thock under the clicks) at
+           a peak far below the music, and each fires only from
+           the moment itself — the choreography's own timers, the
+           dice's click handler — so nothing ever sounds when
+           nothing is happening. They share the crackle's
+           AudioContext when it exists (one context for the whole
+           deck) and keep a quiet one of their own otherwise.
+           Gated on the Deck sounds setting (on by default,
+           remembered on this device, beside Crackle in Settings)
+           and on the volume fader: at zero the listener has the
+           deck muted, so the deck stays silent, and the level
+           eases down a little with the fader. */
+        var deckSoundsOn = LS.get("vp_decksounds") !== "0";
+        var sfxCtx = null, sfxNoiseBuf = null;
+        function deckAudioCtx() {
+          if (crackleCtx) return crackleCtx;
+          if (sfxCtx) return sfxCtx;
+          try {
+            var AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return null;
+            sfxCtx = new AC();
+          } catch (e) { return null; }
+          return sfxCtx;
+        }
+        function deckNoiseBuffer(ctx) {
+          if (sfxNoiseBuf && sfxNoiseBuf.sampleRate === ctx.sampleRate) return sfxNoiseBuf;
+          var len = Math.floor(ctx.sampleRate * 0.25);
+          var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+          var d = buf.getChannelData(0);
+          for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+          sfxNoiseBuf = buf;
+          return buf;
+        }
+        /* One mechanical click: a short band-passed noise tick
+           with a soft low thock underneath, gone in ~80ms. */
+        function deckClick(ctx, when, peak, bpFreq, thockFreq) {
+          var src = ctx.createBufferSource();
+          src.buffer = deckNoiseBuffer(ctx);
+          var bp = ctx.createBiquadFilter();
+          bp.type = "bandpass"; bp.frequency.value = bpFreq; bp.Q.value = 1.1;
+          var g = ctx.createGain();
+          g.gain.setValueAtTime(0, when);
+          g.gain.linearRampToValueAtTime(peak, when + 0.004);
+          g.gain.exponentialRampToValueAtTime(0.0001, when + 0.07);
+          src.connect(bp); bp.connect(g); g.connect(ctx.destination);
+          src.start(when, Math.random() * 0.05);
+          src.stop(when + 0.09);
+          var osc = ctx.createOscillator();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(thockFreq, when);
+          osc.frequency.exponentialRampToValueAtTime(thockFreq * 0.57, when + 0.05);
+          var og = ctx.createGain();
+          og.gain.setValueAtTime(peak * 0.5, when);
+          og.gain.exponentialRampToValueAtTime(0.0001, when + 0.06);
+          osc.connect(og); og.connect(ctx.destination);
+          osc.start(when); osc.stop(when + 0.07);
+        }
+        /* A card flick: a bright snap whose band sweeps down as
+           the card leaves the fingers, then a fainter second tap
+           as it lands in the crate. */
+        function deckFlick(ctx, when, peak) {
+          for (var k = 0; k < 2; k++) {
+            (function (n) {
+              var start = when + n * 0.055;
+              var src = ctx.createBufferSource();
+              src.buffer = deckNoiseBuffer(ctx);
+              var bp = ctx.createBiquadFilter();
+              bp.type = "bandpass"; bp.Q.value = 0.9;
+              bp.frequency.setValueAtTime(3400, start);
+              bp.frequency.exponentialRampToValueAtTime(1500, start + 0.05);
+              var g = ctx.createGain();
+              var p = n === 0 ? peak : peak * 0.35;
+              g.gain.setValueAtTime(0.0001, start);
+              g.gain.exponentialRampToValueAtTime(Math.max(p, 0.0002), start + 0.006);
+              g.gain.exponentialRampToValueAtTime(0.0001, start + 0.085);
+              src.connect(bp); bp.connect(g); g.connect(ctx.destination);
+              src.start(start, Math.random() * 0.1);
+              src.stop(start + 0.1);
+            })(k);
+          }
+        }
+        function playDeckSound(name) {
+          if (!deckSoundsOn) return;
+          if (!(state.volume > 0)) return;
+          var ctx = deckAudioCtx();
+          if (!ctx) return;
+          try {
+            if (ctx.state === "suspended") ctx.resume();
+            var t0 = ctx.currentTime + 0.01;
+            /* Well below the music, easing down a little as the
+               fader does. */
+            var scale = 0.55 + 0.45 * (state.volume / 100);
+            if (name === "flick") {
+              deckFlick(ctx, t0, 0.11 * scale);
+            } else if (name === "rest") {
+              /* Duller and softer than the needle drop: the arm
+                 coming home onto its post. */
+              deckClick(ctx, t0, 0.055 * scale, 1050, 190);
+            } else {
+              deckClick(ctx, t0, 0.075 * scale, 1500, 210);
+              /* A whisper of surface noise as the stylus settles
+                 into the groove. */
+              var hs = ctx.createBufferSource();
+              hs.buffer = deckNoiseBuffer(ctx);
+              var lp = ctx.createBiquadFilter();
+              lp.type = "lowpass"; lp.frequency.value = 3800;
+              var hg = ctx.createGain();
+              hg.gain.setValueAtTime(0.0001, t0);
+              hg.gain.exponentialRampToValueAtTime(0.014 * scale, t0 + 0.02);
+              hg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16);
+              hs.connect(lp); lp.connect(hg); hg.connect(ctx.destination);
+              hs.start(t0, Math.random() * 0.1);
+              hs.stop(t0 + 0.18);
+            }
+          } catch (e) {}
+        }
+        function syncDeckSoundsSeg() {
+          var btns = $("#deckSoundsSeg").querySelectorAll("button");
+          for (var i = 0; i < btns.length; i++) {
+            btns[i].classList.toggle("on", (btns[i].getAttribute("data-on") === "1") === deckSoundsOn);
+          }
+        }
+        $("#deckSoundsSeg").addEventListener("click", function (e) {
+          var b = e.target.closest("button[data-on]");
+          if (!b) return;
+          deckSoundsOn = b.getAttribute("data-on") === "1";
+          LS.set("vp_decksounds", deckSoundsOn ? "1" : "0");
+          syncDeckSoundsSeg();
+        });
+        syncDeckSoundsSeg();
 
         /* ============ romaji toggle (Settings) ============
            Mirrors the crackle switch: on by default, remembered on
