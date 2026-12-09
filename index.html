@@ -573,8 +573,36 @@
       .vinyl {
         position: absolute; inset: 0; border-radius: 50%;
         touch-action: none; cursor: grab;
+        will-change: transform, opacity;
       }
       .vinyl:active { cursor: grabbing; }
+      /* Vinyl-change choreography (driven by runVinylChangeAnimation
+         in the script): the old record lifts off the platter, slides
+         away to the left and fades out; the new record starts above
+         the platter, invisible, then drops in, fading in as it lands.
+         The exit/enter transforms live on .vinyl itself so the disc's
+         own spin animation (on .disc) is untouched, and spin-to-scrub
+         keeps working the moment the new record has landed. */
+      .vinyl.vinyl-exit {
+        transform: translateY(-16px) translateX(-72%) rotate(-14deg);
+        opacity: 0;
+        transition: transform .55s cubic-bezier(.45,.02,.25,1), opacity .55s ease;
+        pointer-events: none;
+      }
+      .vinyl.vinyl-exit .disc { animation-play-state: paused; }
+      .vinyl.vinyl-enter-start {
+        transform: translateY(-72%) scale(.97);
+        opacity: 0;
+        transition: none;
+        pointer-events: none;
+      }
+      .vinyl.vinyl-enter-start .disc { animation-play-state: paused; }
+      .vinyl.vinyl-enter {
+        transform: translateY(0) scale(1);
+        opacity: 1;
+        transition: transform .75s cubic-bezier(.22,1.15,.36,1), opacity .45s ease;
+      }
+      .vinyl.vinyl-animating { pointer-events: none; }
       .disc {
         position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
         background:
@@ -727,8 +755,21 @@
         position: absolute; inset: 0; pointer-events: none; overflow: visible;
         transform-origin: 101% -3%;
         transform: rotate(0deg);
-        transition: transform .35s linear;
-        filter: drop-shadow(0 3px 3px rgba(20, 10, 1, 0.35));
+        transition: transform .35s linear, filter .4s ease;
+        filter: drop-shadow(0 5px 5px rgba(20, 10, 1, 0.42));
+      }
+      /* Shadow play: a lowered arm (needle down, on the record or
+         parked on its rest post) casts the full shadow above; a
+         lifted arm's shadow shrinks and softens as it rises, and
+         grows back as it lets itself down. The animation driver
+         toggles .lifted for the lift / swing / lower phases and
+         sets the swing's transition duration per phase; ordinary
+         progress tracking keeps the short linear transition. */
+      .tonearm.lifted {
+        filter: drop-shadow(0 1px 1px rgba(20, 10, 1, 0.16));
+      }
+      .tonearm.animating {
+        transition-timing-function: cubic-bezier(.45,.02,.25,1);
       }
       .tonearm .mount { fill: var(--wood-deep); stroke: rgba(30, 16, 2, 0.55); }
       .tonearm .base { fill: var(--wood-dark); stroke: rgba(30, 16, 2, 0.55); }
@@ -1858,6 +1899,10 @@
              play: clear the run of playback errors the circuit
              breaker in the playback_error listener counts. */
           if (!s.paused) state.sdkErrCount = 0;
+          /* A new track on the in-page player is a new vinyl:
+             start the tonearm choreography before rendering, so
+             the render holds the new art back until the drop-in. */
+          if (changed) noteTrackForVinyl(item.id);
           renderTrack();
           /* Sync the slider from the in-page player only while it is
              the active device: after playback moves to the phone,
@@ -1870,7 +1915,7 @@
              reading itself is in Spotify's tapered percent, so it
              goes through untaperVolume before it becomes the
              slider's 0-100. */
-          if (state.sdkPlayer && !volDragging && state.deviceId === state.sdkDeviceId) {
+          if (state.sdkPlayer && !volDragging && !vinylAnimBusy && state.deviceId === state.sdkDeviceId) {
             state.sdkPlayer.getVolume().then(function (v) {
               if (typeof v === "number" && !volDragging && !volReportStale(Math.round(v * 100))) {
                 state.volume = untaperVolume(Math.round(v * 100));
@@ -1951,7 +1996,7 @@
                  slider stays where the user put it. The reported
                  percent is the device's own (tapered) value, so it
                  is un-tapered back into slider units here. */
-              if (!volDragging && typeof j.device.volume_percent === "number" && !volReportStale(j.device.volume_percent)) {
+              if (!volDragging && !vinylAnimBusy && typeof j.device.volume_percent === "number" && !volReportStale(j.device.volume_percent)) {
                 state.volume = untaperVolume(j.device.volume_percent);
               }
             }
@@ -1982,6 +2027,11 @@
             state.baseProgress = j.progress_ms || 0;
             state.baseTs = Date.now();
             state.playing = !!j.is_playing;
+            /* Same hook as the SDK handler: any new track the
+               poll sees — a skip, a crate or search pick, or
+               Spotify advancing on its own — runs the tonearm +
+               vinyl-change sequence before the render. */
+            if (changed) noteTrackForVinyl(item.id);
             renderTrack();
             state.pollCount += 1;
             if (changed) {
@@ -1999,6 +2049,12 @@
         }
 
         function setNothingPlaying() {
+          /* Playback stopping sends the tonearm home (it lifts
+             and swings back to its rest post); called before the
+             track fields are cleared so the lift starts from the
+             groove the needle was actually in. A no-op when the
+             arm is already parked. */
+          noteTrackForVinyl(null);
           state.trackId = null; state.playing = false;
           state.baseProgress = 0; state.duration = 0;
           state.title = "Nothing playing";
@@ -2215,9 +2271,18 @@
           if (artBadge) artBadge.style.display = state.art ? "grid" : "none";
           var img = $("#labelArt"), note = $("#labelNote");
           var topImg = $("#albumArt"), topNote = $("#albumArtNote");
+          /* While a vinyl change is being choreographed the record
+             on the platter still shows the OLD song until the new
+             one drops in (see runVinylChangeAnimation): the label
+             art and the deck's colours swap at the drop, not at
+             the moment Spotify reports the new track. The top
+             half's album art and titles update straight away. */
+          var deferVinyl = typeof vinylAnimBusy !== "undefined" && vinylAnimBusy && vinylPendingCommit;
           if (state.art) {
-            if (img.getAttribute("src") !== state.art) img.setAttribute("src", state.art);
-            img.style.display = "block"; note.style.display = "none";
+            if (!deferVinyl) {
+              if (img.getAttribute("src") !== state.art) img.setAttribute("src", state.art);
+              img.style.display = "block"; note.style.display = "none";
+            }
             if (topImg) {
               if (topImg.getAttribute("src") !== state.art) topImg.setAttribute("src", state.art);
               topImg.alt = state.album ? state.album + " artwork" : "Album artwork";
@@ -2225,7 +2290,7 @@
               if (topNote) topNote.style.display = "none";
             }
           } else {
-            img.style.display = "none"; note.style.display = "block";
+            if (!deferVinyl) { img.style.display = "none"; note.style.display = "block"; }
             if (topImg) {
               topImg.style.display = "none";
               if (topNote) topNote.style.display = "block";
@@ -2233,7 +2298,7 @@
           }
           $("#deviceName").textContent = state.deviceName ? "on " + state.deviceName : "";
           renderTonearm();
-          applyArtColor(state.art);
+          if (!deferVinyl) applyArtColor(state.art);
           renderUpNext();
           updateTlCurrent();
           updatePoster();
@@ -2317,19 +2382,296 @@
            cartridge on the outer edge (start of the song),
            28.97deg at the inner groove just outside the label
            (end of the song) — so it tracks inward as the song plays,
-           follows a scrub while one is in progress, stays put when
-           paused, and swings back out to the edge when the next
-           song starts. */
+           follows a scrub while one is in progress, and stays put
+           when paused, needle down, so resume is instant. It only
+           travels home when the vinyl itself changes or playback
+           stops — and that journey is the choreographed sequence
+           in runVinylChangeAnimation below, not this tracker. */
+        function grooveAngle() {
+          if (!state.trackId || !state.duration) return 0;
+          var p = (typeof seekScrubbing !== "undefined" && seekScrubbing)
+            ? (seekScrubPct / 100) * state.duration : nowProgress();
+          var f = Math.max(0, Math.min(1, p / state.duration));
+          return 7.02 + f * 21.95;
+        }
         function renderTonearm() {
+          /* While a vinyl change is being choreographed the
+             animation driver owns the arm; the 250ms progress
+             tracker must not fight it for the transform. */
+          if (vinylAnimBusy) return;
           var arm = document.querySelector(".tonearm");
           if (!arm) return;
-          var deg = 0;
-          if (state.trackId && state.duration) {
-            var p = seekScrubbing ? (seekScrubPct / 100) * state.duration : nowProgress();
-            var f = Math.max(0, Math.min(1, p / state.duration));
-            deg = 7.02 + f * 21.95;
-          }
+          arm.classList.remove("lifted");
+          arm.style.transform = "rotate(" + grooveAngle().toFixed(2) + "deg)";
+        }
+
+        /* ============ tonearm + vinyl-change choreography ============
+           One continuous sequence, about three seconds, run every
+           time a new vinyl loads — however it was loaded. Every
+           load path (crate drag / tap, the next button, a search
+           tap, an album-tracklist tap, and Spotify advancing on
+           its own) ends with the poll or the SDK handler reporting
+           a new track id, and both of those call
+           noteTrackForVinyl() BEFORE they render, so this single
+           hook covers them all.
+
+           While a song is playing:
+             1. the arm lifts off the record (~0.35s, its shadow
+                shrinking as it rises) and the music fades out;
+             2. the arm swings back out to its rest post (~0.55s)
+                and settles down onto it;
+             3. the old vinyl lifts off the platter, slides away
+                to the left and fades out (~0.55s);
+             4. the new vinyl drops in from the top, fading in as
+                it lands, and the deck re-colours to its art
+                (~0.75s) while the arm lifts again from rest;
+             5. the arm swings in to the outer groove (~0.65s);
+             6. the arm lowers onto the record (~0.35s, shadow
+                growing back) — the music fades back in the moment
+                the needle lands, and from there renderTonearm()
+                tracks the arm slowly inward with progress.
+           The fade is done on the DEVICE volume only (the SDK's
+           own setVolume when the in-page player is the device,
+           the Web API volume call otherwise), never on
+           state.volume, so the volume fader and its reading are
+           untouched and the sound comes back exactly where the
+           listener left it. A first load (nothing on the platter)
+           skips the lift / swing-home / slide-off phases; a stop
+           (nothing playing any more) runs only those phases and
+           parks the arm. Pause never runs any of this: the arm
+           stays on the record, needle down.
+           A change that lands mid-sequence supersedes it: the
+           sequence token is bumped, the old steps check the token
+           and stop, the newest track is committed to the platter
+           and a fresh sequence runs for it. */
+        var vinylAnimBusy = false;
+        var vinylPendingCommit = false;
+        var vinylAnimTargetId = undefined;
+        var vinylVolumeFaded = false;
+        var vinylAnimSeq = 0;
+        var vinylAnimTimers = [];
+        var displayedTrackId = null;
+        function animLater(fn, ms, token) {
+          var t = setTimeout(function () {
+            if (token !== vinylAnimSeq) return;
+            fn();
+          }, ms);
+          vinylAnimTimers.push(t);
+          return t;
+        }
+        function setArm(deg, lifted, ms) {
+          var arm = document.querySelector(".tonearm");
+          if (!arm) return;
+          arm.classList.add("animating");
+          arm.style.transition = "transform " + ms + "ms cubic-bezier(.45,.02,.25,1), filter .4s ease";
+          arm.classList.toggle("lifted", !!lifted);
+          /* Force the transition settings to apply before the
+             transform changes, so a phase never inherits the
+             previous phase's duration. */
+          void arm.offsetWidth;
           arm.style.transform = "rotate(" + deg.toFixed(2) + "deg)";
+        }
+        function endArmAnimation() {
+          var arm = document.querySelector(".tonearm");
+          if (!arm) return;
+          arm.classList.remove("animating");
+          arm.classList.remove("lifted");
+          arm.style.transition = "";
+        }
+        /* Set the device's actual output volume (0-100 in the
+           device's own tapered percent) without touching the
+           fader's state — the same routing rule sendVolume uses:
+           the SDK's own call when the in-page player is the
+           active device, the Web API otherwise. Fire and forget:
+           a refusal mid-choreography must never break the
+           animation, and the restore step below puts the level
+           back regardless. */
+        function setDeviceVolumePct(devPct) {
+          devPct = Math.max(0, Math.min(100, Math.round(devPct)));
+          if (state.sdkPlayer && state.sdkDeviceId && state.deviceId === state.sdkDeviceId) {
+            try {
+              var r = state.sdkPlayer.setVolume(devPct / 100);
+              if (r && typeof r.catch === "function") r.catch(function () {});
+            } catch (e) {}
+            return;
+          }
+          if (!state.access || !state.deviceId) return;
+          api("/me/player/volume?volume_percent=" + devPct + "&device_id=" + encodeURIComponent(state.deviceId), { method: "PUT" })
+            .catch(function () {});
+        }
+        function fadeDeviceVolume(fromUserVol, toUserVol, ms, token) {
+          /* Both levels are in the fader's 0-100 units; the device
+             hears the tapered percent, exactly as sendVolume
+             sends it. Three steps are enough for a 0.35s fade to
+             read as a fade rather than a cut. */
+          var fromDev = taperVolume(Math.max(0, Math.min(100, fromUserVol)));
+          var toDev = taperVolume(Math.max(0, Math.min(100, toUserVol)));
+          var steps = 3;
+          for (var i = 1; i <= steps; i++) {
+            (function (k) {
+              animLater(function () {
+                setDeviceVolumePct(fromDev + (toDev - fromDev) * (k / steps));
+              }, Math.round((ms / steps) * k), token);
+            })(i);
+          }
+        }
+        /* Put the newest track onto the platter for real: the
+           label art and the deck colours renderTrack held back
+           while the old record was leaving. */
+        function commitVinylDisplay() {
+          vinylPendingCommit = false;
+          displayedTrackId = state.trackId;
+          var img = $("#labelArt"), note = $("#labelNote");
+          if (img && note) {
+            if (state.art) {
+              if (img.getAttribute("src") !== state.art) img.setAttribute("src", state.art);
+              img.style.display = "block"; note.style.display = "none";
+            } else {
+              img.style.display = "none"; note.style.display = "block";
+            }
+          }
+          /* applyArtColor keys off track + art; both are the new
+             track's by now, so the pressing and glow re-roll for
+             the record that just landed. */
+          lastColorArt = "__none__";
+          applyArtColor(state.art);
+        }
+        function finishVinylAnimation(token) {
+          if (token !== vinylAnimSeq) return;
+          vinylAnimBusy = false;
+          vinylPendingCommit = false;
+          vinylAnimTargetId = displayedTrackId;
+          /* Safety net: if a fade-out ran and the needle-drop
+             fade-in never did (the sequence was superseded by a
+             stop, or the device refused a step), put the device
+             volume back where the listener left it. */
+          if (vinylVolumeFaded) {
+            vinylVolumeFaded = false;
+            setDeviceVolumePct(taperVolume(state.volume));
+          }
+          var v = $("#vinyl");
+          if (v) v.classList.remove("vinyl-animating", "vinyl-exit", "vinyl-enter", "vinyl-enter-start");
+          endArmAnimation();
+          renderTonearm();
+          renderPlayState();
+        }
+        /* The full sequence. isFirst: nothing was on the platter,
+           so there is no lift-off or slide-off. isStop: playback
+           has ended (state.trackId is null), so the arm lifts,
+           swings home and parks, and nothing drops in. */
+        function runVinylChangeAnimation(isFirst, isStop) {
+          var token = ++vinylAnimSeq;
+          vinylAnimTimers.forEach(clearTimeout);
+          vinylAnimTimers = [];
+          vinylAnimBusy = true;
+          vinylPendingCommit = !isStop;
+          vinylAnimTargetId = isStop ? null : state.trackId;
+          var v = $("#vinyl");
+          if (!v) { finishVinylAnimation(token); return; }
+          v.classList.add("vinyl-animating");
+          v.classList.remove("vinyl-exit", "vinyl-enter", "vinyl-enter-start");
+          v.style.opacity = "";
+          v.style.transform = "";
+          var startAngle = grooveAngle();
+          /* The listener's volume, captured now: the fades run
+             from and back to exactly this, whatever the polls
+             report while the device is faded down (their volume
+             sync is held off for the whole sequence). A paused
+             or stopped deck has nothing audible to fade. */
+          var userVol = state.volume;
+          var doFade = !!state.playing && !isStop;
+          /* Phase timings (ms), overlapping where the mockup
+             overlapped them, for ~3s end to end on a swap. */
+          var t = 0;
+          if (!isFirst) {
+            /* 1 — lift off the record, music fading out under it
+               (a stop has no music left to fade, and the device
+               volume must be left exactly where it was). */
+            if (doFade) { vinylVolumeFaded = true; fadeDeviceVolume(userVol, 0, 350, token); }
+            setArm(startAngle, true, 350);
+            t += 350;
+            /* 2 — swing home to the rest post, then settle down. */
+            animLater(function () { setArm(0, true, 550); }, t, token);
+            t += 550;
+            animLater(function () { setArm(0, false, 200); }, t, token);
+            t += 200;
+            if (isStop) {
+              /* Playback has stopped: the arm parks at rest and
+                 the record stays on the platter under it — only
+                 the arm travels home. */
+              animLater(function () {
+                displayedTrackId = null;
+                finishVinylAnimation(token);
+              }, t, token);
+              return;
+            }
+            /* 3 — the old record lifts, slides left, fades away. */
+            animLater(function () {
+              v.classList.add("vinyl-exit");
+            }, t, token);
+            t += 550;
+          } else {
+            /* First load: the incoming record starts above the
+               platter, invisible, and the device volume fades
+               down so the sound can fade back in at the needle
+               drop below. */
+            v.classList.add("vinyl-enter-start");
+            if (doFade) { vinylVolumeFaded = true; fadeDeviceVolume(userVol, 0, 200, token); }
+          }
+          /* 4 — the new record drops in from the top, fading in
+             as it lands; the deck re-colours to its art at the
+             same moment, and the arm lifts off its rest post
+             while the record settles. */
+          animLater(function () {
+            commitVinylDisplay();
+            v.classList.remove("vinyl-exit");
+            v.classList.add("vinyl-enter-start");
+            void v.offsetWidth;
+            v.classList.remove("vinyl-enter-start");
+            v.classList.add("vinyl-enter");
+            setArm(0, true, 300);
+          }, t, token);
+          t += 750;
+          /* 5 — swing in to the outer groove (aimed at wherever
+             the song actually is by the time the needle lands —
+             a few seconds in still reads as the outer groove). */
+          animLater(function () { setArm(grooveAngle(), true, 650); }, t, token);
+          t += 650;
+          /* 6 — lower onto the record; the music fades back in
+             the moment the needle lands. */
+          animLater(function () {
+            setArm(grooveAngle(), false, 350);
+            if (doFade) fadeDeviceVolume(0, userVol, 350, token);
+          }, t, token);
+          t += 350;
+          animLater(function () {
+            v.classList.remove("vinyl-enter");
+            finishVinylAnimation(token);
+          }, t, token);
+        }
+        /* Called by the poll and the SDK handler the moment they
+           see a track id that isn't the one on the platter,
+           BEFORE renderTrack runs, so the render defers the new
+           art until the drop-in. Returns true when it started a
+           sequence (the caller then skips nothing else — lyrics,
+           tempo and the crate all carry on as usual). */
+        function noteTrackForVinyl(newId) {
+          if (!newId) {
+            /* Playback stopped: park the arm, unless it is
+               already parked with nothing on the platter. */
+            if (!displayedTrackId && !vinylAnimBusy) return false;
+            if (vinylAnimBusy && vinylAnimTargetId === null) return false;
+            runVinylChangeAnimation(false, true);
+            return true;
+          }
+          /* The poll and the SDK handler both report the same
+             change; whichever arrives second finds a sequence
+             for this track already running and leaves it be. A
+             different new track supersedes the running one. */
+          if (vinylAnimBusy && vinylAnimTargetId === newId) return false;
+          if (!vinylAnimBusy && displayedTrackId === newId) return false;
+          runVinylChangeAnimation(!displayedTrackId, false);
+          return true;
         }
         function setConnectedUI(on) {
           document.body.classList.toggle("disconnected", !on);
