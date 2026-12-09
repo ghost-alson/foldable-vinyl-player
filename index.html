@@ -3430,13 +3430,60 @@
           var gl = $("#glow");
           if (gl) gl.style.removeProperty("--glow-c");
         }
+        /* ---- equaliser-strip luminance floor ----
+           The strip's bars sit at partial opacity over the dark
+           deck, so a dark album colour — a deep blue, red or
+           green — has almost no luminance contrast there and the
+           bars all but vanish, even though the same colour reads
+           fine on the record itself. The strip therefore gets its
+           own readable floor: a colour whose relative luminance
+           falls below EQ_LUM_FLOOR is mixed toward white just
+           until it clears the floor. Mixing toward white keeps
+           the hue recognisable — a dark blue becomes a brighter
+           blue, never grey — and colours already at or above the
+           floor pass through untouched. This applies ONLY to the
+           strip: the vinyl pressing keeps the true album colours
+           (--vinyl-1/--vinyl-2 are set from the look verbatim in
+           paintVinylEl, never through here). */
+        var EQ_LUM_FLOOR = 0.25;
+        function eqRelLuminance(r, g, b) {
+          function lin(c) {
+            c /= 255;
+            return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+          }
+          return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+        }
+        function eqStripColour(colStr) {
+          if (typeof colStr !== "string") return colStr;
+          var m = colStr.match(/(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)/);
+          if (!m) return colStr;
+          var r = parseFloat(m[1]), g = parseFloat(m[2]), b = parseFloat(m[3]);
+          if (eqRelLuminance(r, g, b) >= EQ_LUM_FLOOR) return colStr;
+          /* Luminance rises monotonically as the colour mixes
+             toward white, so a binary search finds the smallest
+             lift that clears the floor — no brighter than the
+             strip needs, hue intact. */
+          var lo = 0, hi = 1, i, mid;
+          for (i = 0; i < 16; i++) {
+            mid = (lo + hi) / 2;
+            if (eqRelLuminance(r + (255 - r) * mid, g + (255 - g) * mid, b + (255 - b) * mid) < EQ_LUM_FLOOR) lo = mid;
+            else hi = mid;
+          }
+          return "rgb(" + Math.round(r + (255 - r) * hi) + "," + Math.round(g + (255 - g) * hi) + "," + Math.round(b + (255 - b) * hi) + ")";
+        }
         /* Mirror the platter pressing's two colours onto the
            equaliser strip as --eq-1/--eq-2, so its bars and its
-           beat sweep wear the album's colours too. A null look
-           clears them back to the strip's neutral fallbacks. Only
-           the platter's record drives this (see paintVinylEl) — a
-           crate vinyl carried past on a fingertip must not
-           recolour the strip mid-drag. */
+           beat sweep wear the album's colours too — passed through
+           the strip's luminance floor above (eqStripColour), so
+           dark album colours stay visible on the strip while the
+           record itself keeps the true colours. Both the bars'
+           backgrounds and the sweep's glow resolve from these two
+           variables (see buildEq), so the glow gets the same
+           lifted colours as the bars. A null look clears them back
+           to the strip's neutral fallbacks. Only the platter's
+           record drives this (see paintVinylEl) — a crate vinyl
+           carried past on a fingertip must not recolour the strip
+           mid-drag. */
         function syncEqColors(look) {
           var eq = $("#eq");
           if (!eq) return;
@@ -3445,8 +3492,8 @@
             eq.style.removeProperty("--eq-2");
             return;
           }
-          eq.style.setProperty("--eq-1", look.c1);
-          eq.style.setProperty("--eq-2", look.c2);
+          eq.style.setProperty("--eq-1", eqStripColour(look.c1));
+          eq.style.setProperty("--eq-2", eqStripColour(look.c2));
         }
         /* Sample a loaded cover image into the pressing the
            turntable gives that song: the glow tint, the two groove
@@ -4981,7 +5028,10 @@
            its faded base level; there is no separate overlay.
            Paused or stopped, the bars settle flat at base level. The colours
            come from the album art via --eq-1/--eq-2 (mirrored from
-           the vinyl's colours by syncEqColors). Decoration only:
+           the vinyl's colours by syncEqColors, with dark colours
+           lifted to the strip's luminance floor there so they stay
+           visible over the dark deck — the record itself keeps the
+           true colours). Decoration only:
            pointer-events none in the CSS, aria-hidden in the
            markup, never wired to seek or volume, and frozen under
            prefers-reduced-motion. */
