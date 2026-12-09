@@ -4972,8 +4972,8 @@
            song gets its own silhouette, reshaping on each track
            change. When ReccoBeats has no data for a track, the
            shape falls back to the gentle sine profile the strip
-           always used. While music plays, the bars breathe gently
-           at the track's tempo and a wave of brightness travels
+           always used. While music plays, the bars breathe with a
+           clear swell at the track's tempo and a wave of brightness travels
            left to right across the bars themselves once every
            two beats —
            each bar briefly brightens and glows a little stronger
@@ -5068,10 +5068,17 @@
           eqBuildShape();
           var bpm = typeof state.bpm === "number" && state.bpm > 0 ? state.bpm : 72;
           var beats = ts * 0.001 * bpm / 60;
-          /* One soft swell per beat: the bars breathe at the
-             track's tempo rather than dancing on random sines. */
+          /* One swell per beat: the bars breathe at the track's
+             tempo rather than dancing on random sines. The swell
+             is a 28% dip-and-rise (breath runs 0.72 → 1.0) —
+             doubled from the original 14% so the rise and fall
+             reads clearly in the 16px strip, while the cosine
+             pulse and the height smoothing below keep it smooth
+             and musical rather than jittery. The peak stays at
+             the bar's shaped height, so nothing outgrows the
+             strip. */
           var pulse = 0.5 - 0.5 * Math.cos(beats * Math.PI * 2);
-          var breath = 0.86 + 0.14 * pulse;
+          var breath = 0.72 + 0.28 * pulse;
           /* The beat sweep lives on the bars themselves: once
              every two beats a soft wave of brightness travels
              left to right, its centre moving from just off the
