@@ -279,6 +279,10 @@
         display: grid; place-items: center; flex: 0 0 auto; padding: 0;
       }
       .iconbtn svg { width: 19px; height: 19px; }
+      /* Cover-screen mirror toggle (native wrapper only): its .on
+         state takes the filled treatment the segmented settings
+         buttons use, so a lit mirror button reads as "cover on". */
+      .iconbtn.on { background: var(--btn); color: var(--btn-ink); border-color: transparent; }
 
       /* ---------- top half split: album 1/3 left, song + lyrics 2/3 right ---------- */
       .album-col {
@@ -1260,6 +1264,12 @@
           </button>
           <button class="iconbtn" id="fsBtn" aria-label="Full screen, lock portrait">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+          </button>
+          <!-- Cover-screen mirror toggle: only ever unhidden by the
+               script when the native wrapper's window.VinylMirror
+               bridge exists; in a normal browser it stays hidden. -->
+          <button class="iconbtn" id="mirrorBtn" aria-label="Mirror lyrics on the cover screen" aria-pressed="false" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4.5" width="9" height="15" rx="2"/><rect x="14.5" y="7.5" width="7" height="12" rx="2"/></svg>
           </button>
           <button class="iconbtn" id="sleepMoonBtn" aria-label="Sleep timer" hidden>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
@@ -2359,6 +2369,11 @@
           note.textContent = msg;
           note.style.display = "block";
           $("#lyrTrack").style.display = "none";
+          /* A note on show means no lyric line is: clear the cover
+             mirror too, so it never keeps a stale line (track
+             change, lookup in flight, no lyrics, playback stopped —
+             every one of those lands here). */
+          pushMirrorLyrics("", "", "");
           updatePoster();
         }
         function onLinesReady() {
@@ -2407,6 +2422,9 @@
           }
           if (idx === state.lineIdx) return;
           state.lineIdx = idx;
+          /* The displayed line just changed: hand it to the cover
+             mirror (a no-op outside the native wrapper). */
+          pushMirrorCurrentLine();
           var eff = Math.max(idx, 0);
           for (i = 0; i < ribbonEls.length; i++) {
             var dist = Math.abs(i - idx);
@@ -3693,6 +3711,10 @@
             });
             state.showTr = differ >= Math.max(1, Math.ceil(texts.length * 0.25));
             if (state.showTr) buildRibbon();
+            /* The current line's translation just landed: re-push
+               the line so the cover mirror picks it up even when
+               the ribbon itself didn't need a rebuild. */
+            pushMirrorCurrentLine();
           });
         }
 
@@ -3755,6 +3777,9 @@
               if (rm && rm.toLowerCase() !== l.text.toLowerCase()) { l.rm = rm; any = true; }
             });
             if (any && romajiOn) buildRibbon();
+            /* Same as the translation landing: re-push the current
+               line so the cover mirror gets its romaji reading. */
+            if (any) pushMirrorCurrentLine();
           });
         }
 
@@ -6024,6 +6049,59 @@
           for (var i = 0; i < btns.length; i++) btns[i].classList.toggle("on", btns[i] === b);
           applyPosture();
         });
+
+        /* ============ cover-screen mirror (native wrapper bridge) ============
+           When the page runs inside the native Android wrapper, the
+           wrapper injects a window.VinylMirror bridge object. The
+           mirror toggle in the top bar exists only then: in a normal
+           browser the bridge never appears, the button stays hidden,
+           and every call below is a guarded no-op, so the page
+           behaves exactly as it does without the wrapper. Tapping
+           the toggle calls VinylMirror.toggleCover(); the wrapper
+           reports the cover state back through
+           window.onVinylMirrorState, which lights the button while
+           the cover is on. The displayed lyric line — with its
+           translation and romaji — goes out through
+           VinylMirror.pushLyrics whenever that line changes (see
+           renderLyrics), and empty strings go out whenever no line
+           is on show (see setLyricNote), so the cover never keeps a
+           stale lyric. */
+        function mirrorBridge() {
+          return window.VinylMirror || null;
+        }
+        function pushMirrorLyrics(text, tr, rm) {
+          var m = mirrorBridge();
+          if (!m || typeof m.pushLyrics !== "function") return;
+          try { m.pushLyrics(text || "", tr || "", rm || ""); } catch (e) {}
+        }
+        function pushMirrorCurrentLine() {
+          var idx = state.lineIdx;
+          var line = idx >= 0 && state.lines[idx] ? state.lines[idx] : null;
+          pushMirrorLyrics(line ? line.text : "", line ? line.tr : "", line ? line.rm : "");
+        }
+        function syncMirrorBtn() {
+          var btn = $("#mirrorBtn");
+          if (btn) btn.hidden = !mirrorBridge();
+        }
+        window.onVinylMirrorState = function (on) {
+          var btn = $("#mirrorBtn");
+          if (!btn) return;
+          /* Only the wrapper ever calls this, and it only does so
+             when the bridge exists — so the toggle belongs on show. */
+          btn.hidden = false;
+          btn.classList.toggle("on", !!on);
+          btn.setAttribute("aria-pressed", on ? "true" : "false");
+        };
+        $("#mirrorBtn").addEventListener("click", function () {
+          var m = mirrorBridge();
+          if (m && typeof m.toggleCover === "function") {
+            try { m.toggleCover(); } catch (e) {}
+          }
+        });
+        syncMirrorBtn();
+        /* A bridge injected just after this script runs still gets
+           its button: re-check once the page has fully loaded. */
+        window.addEventListener("load", syncMirrorBtn);
 
         /* ============ fullscreen + portrait lock ============ */
         function goFullscreen() {
