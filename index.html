@@ -472,9 +472,9 @@
         box-shadow: 0 -1px 0 var(--wood-rim);
       }
       .crate-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }
-      /* The three crate deal buttons sit side by side at the head's
-         right edge: the dice (any song), the artist button, and the
-         MILGRAM button. */
+      /* The four crate deal buttons sit side by side at the head's
+         right edge: the dice (any song), the artist button, the
+         Yuuri button, and the MILGRAM button. */
       .crate-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
       .crate-label {
         font-family: "IBM Plex Mono", monospace; font-size: 9.5px; letter-spacing: 0.14em;
@@ -499,7 +499,10 @@
           0 1px 0 var(--wood-rim);
         transition: box-shadow .12s ease;
       }
-      .crate-shuffle:active {
+      /* A letter button whose mode the crate is in (Y for Yuuri,
+         M for MILGRAM) stays pressed in, same shadow as a tap —
+         aria-pressed carries the state, this just shows it. */
+      .crate-shuffle:active, .crate-shuffle[aria-pressed="true"] {
         box-shadow:
           inset 0 7px 13px rgba(15, 7, 0, 0.85),
           inset 0 -1px 3px rgba(255, 238, 200, 0.08);
@@ -1465,7 +1468,10 @@
               <button class="crate-shuffle" id="crateArtistBtn" type="button" aria-label="Same artist shuffle — deal three new random songs by the artist now playing" title="Same artist">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
               </button>
-              <button class="crate-shuffle" id="crateMilgramBtn" type="button" aria-label="MILGRAM shuffle — deal three new random MILGRAM songs" title="MILGRAM">
+              <button class="crate-shuffle" id="crateYuuriBtn" type="button" aria-label="Yuuri shuffle — deal three new random Yuuri songs" title="Yuuri" aria-pressed="false">
+                <span class="crate-m" aria-hidden="true">Y</span>
+              </button>
+              <button class="crate-shuffle" id="crateMilgramBtn" type="button" aria-label="MILGRAM shuffle — deal three new random MILGRAM songs" title="MILGRAM" aria-pressed="false">
                 <span class="crate-m" aria-hidden="true">M</span>
               </button>
               </div>
@@ -1677,6 +1683,7 @@
           alsonFetching: false, alsonWaiters: [],
           alsonPool: [], alsonPoolAt: 0, alsonPoolLoading: false, alsonPoolWaiters: [], alsonPoolComplete: false,
           milgramPending: false, milgramPool: [], milgramPoolAt: 0, milgramPoolComplete: false, milgramKickAt: 0,
+          yuuriPending: false, yuuriPool: [], yuuriPoolAt: 0, yuuriPoolComplete: false, yuuriKickAt: 0,
           crateMode: "random"
         };
 
@@ -1850,6 +1857,7 @@
           state.cratePool = []; state.cratePicks = []; state.queuePool = [];
           state.cratePoolComplete = false; state.crateForContext = null;
           state.crateMode = "random";
+          state.milgramPending = false; state.yuuriPending = false;
           setNothingPlaying();
           renderCrate();
           closeCrackleCtx();
@@ -3964,18 +3972,19 @@
           page(0, 0)
             .then(function () {
               state.crateLoading = false;
-              if (state.crateForContext !== state.contextUri) { renderCrate(); resolveMilgramPending(); return; }
-              if (!pool.length) { renderCrate(); resolveMilgramPending(); return; }
+              if (state.crateForContext !== state.contextUri) { renderCrate(); resolveMilgramPending(); resolveYuuriPending(); return; }
+              if (!pool.length) { renderCrate(); resolveMilgramPending(); resolveYuuriPending(); return; }
               state.cratePool = pool;
               /* A short pool still serves the plain crate deals,
                  but it is marked incomplete: the gate at the top
-                 re-reads it on a later poll, and the M deal never
-                 settles from it (see finishMilgramDeal). */
+                 re-reads it on a later poll, and the Y and M deals
+                 never settle from it (see finishYuuriDeal and
+                 finishMilgramDeal). */
               state.cratePoolComplete = readComplete;
               redealCrate();
-              resolveMilgramPending();
+              resolveMilgramPending(); resolveYuuriPending();
             })
-            .catch(function () { state.crateLoading = false; renderCrate(); resolveMilgramPending(); });
+            .catch(function () { state.crateLoading = false; renderCrate(); resolveMilgramPending(); resolveYuuriPending(); });
         }
         /* What the crate deals from: the current playlist's own tracks
            when they could be read; until then (or for a playlist
@@ -3984,18 +3993,18 @@
            extra permission. The song already on the turntable is
            never dealt.
            Between the playlist pool and the queue sits the "alson"
-           pool the M deal loads (fetchAlsonPool): a full playlist
+           pool the Y and M deals load (fetchAlsonPool): a full playlist
            read with the same metadata. It has to be a tier here,
-           not just inside the M deal — the M button dealt its three
+           not just inside those deals — the M button dealt its three
            MILGRAM cards from that pool while this fallback still
            went straight to the queue, so the moment one of the
            three was played, the track-change re-deal drew on the
            live queue alone, filtered out the song now playing, and
            dealt whatever was left in it: a single card
            ("アンダーカバー") in the screenshot that reported it.
-           With the alson tier in place, a re-deal after an M pick
-           deals a fresh three from the same full playlist the M
-           deal used. */
+           With the alson tier in place, a re-deal after a Y or M
+           pick deals a fresh three from the same full playlist
+           those deals used. */
         function crateSourcePool() {
           var src = state.cratePool.length ? state.cratePool
             : state.alsonPool.length ? state.alsonPool
@@ -4020,20 +4029,45 @@
           state.cratePicks = best || [];
           renderCrate();
         }
+        /* The Y and M keys show which mode the crate is in: each
+           is pressed only while its own mode is dealing, and both
+           sit up in random mode. Called wherever the mode changes
+           and on every crate render, so the keys never lag the
+           deal on show. */
+        function syncCrateModeButtons() {
+          var yBtn = $("#crateYuuriBtn"), mBtn = $("#crateMilgramBtn");
+          if (yBtn) yBtn.setAttribute("aria-pressed", state.crateMode === "yuuri" ? "true" : "false");
+          if (mBtn) mBtn.setAttribute("aria-pressed", state.crateMode === "milgram" ? "true" : "false");
+        }
         /* Every automatic re-deal (a track change in the poll or
            the SDK handler, the next button, a crate pick starting,
            a pool landing in the crate) goes through here, because
            the crate remembers what it last dealt on purpose: after
-           an M tap it is in MILGRAM mode, and a re-deal deals a
-           fresh MILGRAM three from the M button's own pool. The
-           plain random deal here is what used to overwrite the M
-           deal the moment a pick started playing — with shuffle on,
-           Spotify also jumps the context around, firing yet another
-           track-change deal — collapsing the three to whatever the
-           live queue still held. The dice returns the crate to
-           random mode; the same-artist deal is a one-shot and
-           leaves the crate in random mode too. */
+           a Y tap it is in Yuuri mode and a re-deal deals a fresh
+           Yuuri three from the Y button's own pool, and after an
+           M tap likewise for MILGRAM. The plain random deal here
+           is what used to overwrite the M deal the moment a pick
+           started playing — with shuffle on, Spotify also jumps
+           the context around, firing yet another track-change
+           deal — collapsing the three to whatever the live queue
+           still held. The dice returns the crate to random mode;
+           the same-artist deal is a one-shot and leaves the crate
+           in random mode too. */
         function redealCrate() {
+          if (state.crateMode === "yuuri") {
+            if (dealYuuriFromPool() > 0) return;
+            /* The Yuuri snapshot isn't on hand yet (the crate was
+               wiped by a context change before the pool ever
+               loaded): start the read, throttled, and deal when it
+               lands if the crate is still in Yuuri mode. */
+            if (Date.now() - state.yuuriKickAt > 30000) {
+              state.yuuriKickAt = Date.now();
+              refreshYuuriPool(function () {
+                if (state.crateMode === "yuuri" && !state.cratePicks.length) dealYuuriFromPool();
+              });
+            }
+            return;
+          }
           if (state.crateMode === "milgram") {
             if (dealMilgramFromPool() > 0) return;
             /* The MILGRAM snapshot isn't on hand yet (the crate was
@@ -4110,7 +4144,132 @@
           renderCrate();
           return true;
         }
-        /* ============ MILGRAM deal: the crate's third button ============
+        /* ============ Yuuri deal: the crate's third button ============
+           The Y button deals three random Yuuri songs — and only
+           that. It works exactly like the M button beside it: its
+           own pool (state.yuuriPool), the Yuuri subset of the
+           "alson" playlist snapshotted from a complete read of
+           that playlist's track list, so the live queue and the
+           transport's shuffle and repeat settings never reach it.
+           Matching is by artist name only — never title or album,
+           so a song merely mentioning Yuuri doesn't sneak in. An
+           artist counts when the name carries 優里, or "yuuri" as
+           a word of its own, case aside: "Yuuri" and
+           "Yuuri (優里)" count, a longer name that merely
+           contains those letters does not. */
+        function isYuuriTrack(t) {
+          if (!t) return false;
+          var names = poolArtistNames(t);
+          for (var i = 0; i < names.length; i++) {
+            var name = String(names[i] || "");
+            if (name.indexOf("優里") !== -1) return true;
+            if (/(^|[^a-z])yuuri([^a-z]|$)/.test(name.toLowerCase())) return true;
+          }
+          return false;
+        }
+        /* The deal pool: the dedicated Yuuri snapshot, plus any
+           Yuuri songs in the current playlist's pool when that
+           read is COMPLETE and the turntable's playlist is a
+           different one from "alson" (deduped by id either way —
+           the merge is a bonus, never a dependency). The song on
+           the turntable is never dealt. */
+        function yuuriDealPool() {
+          var seen = {}, out = [];
+          function add(list) {
+            (list || []).forEach(function (t) {
+              if (!t || !t.id || seen[t.id]) return;
+              seen[t.id] = 1;
+              if (t.id !== state.trackId && isYuuriTrack(t)) out.push(t);
+            });
+          }
+          add(state.yuuriPool);
+          if (state.cratePoolComplete) add(state.cratePool);
+          return out;
+        }
+        function dealYuuriFromPool() {
+          var yuuPool = yuuriDealPool();
+          if (!yuuPool.length) return 0;
+          var prevIds = state.cratePicks.map(function (p) { return p.id; }).join(",");
+          var best = null;
+          for (var attempt = 0; attempt < 6; attempt++) {
+            best = shuffledCopy(yuuPool).slice(0, Math.min(3, yuuPool.length));
+            if (yuuPool.length <= 3) break;
+            if (best.map(function (p) { return p.id; }).join(",") !== prevIds) break;
+          }
+          state.cratePicks = best || [];
+          renderCrate();
+          return state.cratePicks.length;
+        }
+        /* Snapshot the Yuuri subset out of the "alson" pool's
+           full read (fetchAlsonPool below — the same paged,
+           retried track-list read the crate's alson tier uses).
+           Only a COMPLETE read refreshes the snapshot as fresh: a
+           read cut short may be missing exactly the songs the Y
+           button exists for, so a partial read only fills an
+           empty snapshot and is re-read on the next tap. done(ok)
+           fires either way; ok says whether a complete snapshot
+           is on hand afterwards. */
+        function refreshYuuriPool(done) {
+          done = done || function () {};
+          if (state.yuuriPoolComplete && Date.now() - state.yuuriPoolAt < 300000) { done(true); return; }
+          fetchAlsonPool(function (ok) {
+            if (ok && state.alsonPoolComplete) {
+              state.yuuriPool = state.alsonPool.filter(isYuuriTrack);
+              state.yuuriPoolComplete = true;
+              state.yuuriPoolAt = Date.now();
+            } else if (!state.yuuriPool.length && state.alsonPool.length) {
+              state.yuuriPool = state.alsonPool.filter(isYuuriTrack);
+              state.yuuriPoolComplete = false;
+            }
+            done(state.yuuriPoolComplete);
+          });
+        }
+        /* A Y tap. Deals three from the dedicated pool the moment
+           it is on hand; if the snapshot still has to be read, the
+           tap parks (yuuriPending) and finishYuuriDeal deals the
+           instant the read lands. The queue is never dealt from,
+           so a short deal can now only mean the playlist itself
+           holds fewer than three Yuuri songs, or Spotify
+           genuinely won't hand the list over — and both of those
+           say so instead of silently dealing two cards. */
+        function dealCrateYuuriSmart() {
+          state.crateMode = "yuuri";
+          state.milgramPending = false;
+          syncCrateModeButtons();
+          if (state.yuuriPoolComplete || yuuriDealPool().length >= 3) {
+            if (dealYuuriFromPool() > 0) playDeckSound("flick");
+            /* A stale or partial snapshot still deals instantly;
+               refresh it in the background so the next tap draws
+               on the current list. */
+            if (!state.yuuriPoolComplete || Date.now() - state.yuuriPoolAt >= 300000) {
+              refreshYuuriPool(function () {});
+            }
+            return;
+          }
+          state.yuuriPending = true;
+          state.yuuriKickAt = Date.now();
+          toast("Reading your playlist — your Yuuri three lands in a moment…");
+          refreshYuuriPool(function (ok) {
+            if (!state.yuuriPending) return;
+            state.yuuriPending = false;
+            finishYuuriDeal(ok);
+          });
+        }
+        function finishYuuriDeal(readComplete) {
+          var dealt = dealYuuriFromPool();
+          if (dealt > 0) playDeckSound("flick");
+          if (dealt >= 3) return;
+          if (dealt > 0) {
+            toast(readComplete
+              ? "That's every Yuuri song in the playlist."
+              : "Spotify only handed over part of the playlist — that's every Yuuri song that could be read.");
+            return;
+          }
+          toast(state.crateBlocked
+            ? "Spotify won't hand over the playlist — reconnect once (Settings → Disconnect → Connect) so the crate can read it."
+            : "No Yuuri songs found in the playlist.");
+        }
+        /* ============ MILGRAM deal: the crate's fourth button ============
            The M button deals three random MILGRAM songs — and only
            that. It answers to its own pool (state.milgramPool):
            the MILGRAM subset of the "alson" playlist, snapshotted
@@ -4215,6 +4374,8 @@
            say so instead of silently dealing two cards. */
         function dealCrateMilgramSmart() {
           state.crateMode = "milgram";
+          state.yuuriPending = false;
+          syncCrateModeButtons();
           if (state.milgramPoolComplete || milgramDealPool().length >= 3) {
             if (dealMilgramFromPool() > 0) playDeckSound("flick");
             /* A stale or partial snapshot still deals instantly;
@@ -4250,11 +4411,11 @@
         }
         /* Read the "alson" playlist's tracks with full metadata —
            fetchAlsonPlaylist only keeps ids and uris, which can't
-           be matched against "MILGRAM". Paged like the crate read,
+           be matched against Yuuri or "MILGRAM". Paged like the crate read,
            with the same page retries, and cached for five minutes
            like the search path's copy — but ONLY a complete read
            is cached: a pool cut short by a failed page may be
-           missing exactly the songs the M button is looking for
+           missing exactly the songs the Y and M buttons look for
            (every MILGRAM song on "alson" sits past track 550, so
            a read that died at offset 500 cached five hundred
            songs, none of them MILGRAM, and M taps dealt the
@@ -4281,9 +4442,9 @@
               return api("/playlists/" + encodeURIComponent(state.alsonId) + "/items?limit=100&offset=" + offset)
                 .then(function (r) {
                   /* A 403 here is a refusal worth naming: remember
-                     it, so finishMilgramDeal can say Spotify won't
-                     hand the playlist over instead of claiming no
-                     MILGRAM songs were found. (This read used to
+                     it, so finishYuuriDeal and finishMilgramDeal can
+                     say Spotify won't hand the playlist over instead
+                     of claiming no such songs were found. (This read used to
                      swallow every refusal into a failed page.) */
                   if (r.status === 403) state.crateBlocked = true;
                   return r.ok ? r.json() : null;
@@ -4351,15 +4512,28 @@
           state.milgramPending = false;
           if (dealMilgramFromPool() > 0) playDeckSound("flick");
         }
+        /* The same parked-tap finish for the Y button: called when
+           the current playlist's own read lands, and if that read
+           was complete and holds three Yuuri songs the deal
+           finishes from the merged pool straight away. (The
+           snapshot read's own completion finishes the tap the
+           rest of the time — see dealCrateYuuriSmart.) */
+        function resolveYuuriPending() {
+          if (!state.yuuriPending) return;
+          if (yuuriDealPool().length < 3) return;
+          state.yuuriPending = false;
+          if (dealYuuriFromPool() > 0) playDeckSound("flick");
+        }
         /* The pick ids the crate last rendered, in order. A render
            whose picks differ from these is a fresh deal — the dice,
-           the artist button, the M button or an automatic re-deal —
+           the artist, Y or M button, or an automatic re-deal —
            and its cards rise in with the .deal-in animation. A
            render of the same picks (a loading-state refresh, a
            track change that didn't re-deal) rebuilds the same cards
            standing still, so nothing already in place replays. */
         var crateRenderedIds = "";
         function renderCrate() {
+          syncCrateModeButtons();
           var box = $("#crateRecords");
           var note = $("#crateNote");
           if (!box || !note) return;
@@ -4586,6 +4760,8 @@
               return;
             }
             state.crateMode = "random";
+            state.milgramPending = false; state.yuuriPending = false;
+            syncCrateModeButtons();
             dealCrate();
             playDeckSound("flick");
           });
@@ -4605,12 +4781,26 @@
               return;
             }
             state.crateMode = "random";
+            state.milgramPending = false; state.yuuriPending = false;
+            syncCrateModeButtons();
             if (dealCrateArtist()) {
               playDeckSound("flick");
             } else {
               var who = currentArtistNames()[0] || state.artist || "this artist";
               toast("No other songs by " + who + " in this playlist.");
             }
+          });
+        }
+        var crateYuuriBtn = $("#crateYuuriBtn");
+        if (crateYuuriBtn) {
+          crateYuuriBtn.addEventListener("click", function () {
+            if (needConnection()) return;
+            /* The Y deal answers to its own Yuuri pool — a
+               snapshot of the playlist's Yuuri songs, read from
+               the playlist's track list — never to the live queue,
+               so the transport's shuffle and repeat settings can't
+               reach it. */
+            dealCrateYuuriSmart();
           });
         }
         var crateMilgramBtn = $("#crateMilgramBtn");
