@@ -1564,9 +1564,9 @@
           return a;
         }
         wheel.addEventListener("pointerdown", function (e) {
+          if (radiusFrac(e) < 0.42) { drag = null; return; } /* centre zone belongs to the button: no preventDefault, no capture, so its click fires normally */
           e.preventDefault();
           try { wheel.setPointerCapture(e.pointerId); } catch (err) {}
-          if (radiusFrac(e) < 0.42) { drag = null; return; } /* centre zone belongs to the button */
           drag = { startAngle: angleOf(e), lastAngle: angleOf(e), acc: 0, moved: 0, t0: Date.now() };
         });
         wheel.addEventListener("pointermove", function (e) {
@@ -1599,6 +1599,7 @@
         }
         wheel.addEventListener("pointerup", wheelUp);
         wheel.addEventListener("pointercancel", function () { drag = null; });
+        $("#centreBtn").addEventListener("pointerdown", function (e) { e.stopPropagation(); });
         $("#centreBtn").addEventListener("click", function () { selectCurrent(); });
 
         /* Keyboard support (desktop checking). */
