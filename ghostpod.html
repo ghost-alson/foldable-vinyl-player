@@ -44,6 +44,33 @@
       @media (prefers-color-scheme: dark) {
         :root { --page: #101012; }
       }
+
+      /* Materials (Settings > Material). Space Gray is the default
+         in :root above; the others only swap the body/wheel palette. */
+      :root[data-material="silver"] {
+        --body-1:#f2f3f5; --body-2:#d9dbde; --body-3:#b9bcc1; --body-4:#c9ccd1; --body-5:#9a9da3;
+        --wheel-1:#ffffff; --wheel-2:#dfe1e5; --wheel-ink:#5a5e64; --centre-1:#eef0f2; --centre-2:#c3c6cb;
+      }
+      :root[data-material="midnight"] {
+        --body-1:#3a3f4a; --body-2:#262a33; --body-3:#15181f; --body-4:#1d212a; --body-5:#0b0d12;
+        --wheel-1:#23262e; --wheel-2:#0e1015; --wheel-ink:#b9bec9; --centre-1:#3a3f4a; --centre-2:#1c1f27;
+      }
+      :root[data-material="pearl"] {
+        --body-1:#ffffff; --body-2:#f4f1ec; --body-3:#e3ded6; --body-4:#efece6; --body-5:#cfc9bf;
+        --wheel-1:#ffffff; --wheel-2:#ece8e1; --wheel-ink:#8a857c; --centre-1:#ffffff; --centre-2:#ddd8cf;
+      }
+      :root[data-material="gold"] {
+        --body-1:#f3ddae; --body-2:#e3c07e; --body-3:#c39a4e; --body-4:#d9b26a; --body-5:#9c7838;
+        --wheel-1:#fdf6e3; --wheel-2:#ecd9ac; --wheel-ink:#8a6a2f; --centre-1:#f3ddae; --centre-2:#c39a4e;
+      }
+      :root[data-material="rose"] {
+        --body-1:#f6d7cd; --body-2:#eab5a6; --body-3:#cf8d7c; --body-4:#e0a08d; --body-5:#a96a58;
+        --wheel-1:#fff3ef; --wheel-2:#f2d2c7; --wheel-ink:#96604f; --centre-1:#f6d7cd; --centre-2:#cf8d7c;
+      }
+      :root[data-material="blue"] {
+        --body-1:#5b84c4; --body-2:#38619f; --body-3:#224a80; --body-4:#2e568f; --body-5:#16335c;
+        --wheel-1:#2c4f7e; --wheel-2:#162f52; --wheel-ink:#cfe0f4; --centre-1:#5b84c4; --centre-2:#224a80;
+      }
       * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
       html, body { margin: 0; padding: 0; height: 100%; }
       body {
@@ -161,6 +188,10 @@
       .row.sel { background: linear-gradient(180deg, var(--sel-1), var(--sel-2)); color: #fff; }
       .row.sel .sub, .row.sel .dur { color: rgba(255,255,255,0.85); }
       .row .chev { float: right; color: var(--dim); }
+      .row .val { float: right; color: var(--dim); font-size: 0.92em; margin-left: 8px; }
+      .row.sel .val { color: rgba(255,255,255,0.85); }
+      .row .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+      .row.adjusting { box-shadow: inset 0 0 0 2px rgba(255,255,255,0.65); }
       .row.sel .chev { color: #fff; }
       .rail {
         position: absolute;
@@ -257,13 +288,6 @@
         letter-spacing: 0.5px;
       }
       .wheel-centre:active { filter: brightness(0.92); }
-      /* The caption used to sit below the device and forced the
-         old sizing to leave a gap for it. It is hidden now: the
-         element stays in the DOM (setConnectedUI still writes its
-         status text) but reserves no space on screen. */
-      .caption {
-        display: none;
-      }
       #toast {
         position: fixed;
         left: 50%;
@@ -408,37 +432,11 @@
       .wheel-label.prev, .wheel-label.next { font-size: clamp(11px, 4.5cqw, 16px); }
       .wheel-label.play { font-size: clamp(10px, 4.2cqw, 14px); }
       .wheel-centre { font-size: clamp(8px, 3.2cqw, 12px); }
-      /* Wallpaper picker + status, as a frosted panel on the sill,
-         bottom-left, clear of the GhostPod in the bottom-right. */
-      .sill-ui {
-        position: absolute; z-index: 4;
-        left: 12px; right: calc(min(35vw, 58.8dvh) + 6.5vw);
-        bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-        padding: 10px 12px;
-        display: flex; flex-direction: column; gap: 8px;
-        background: rgba(24, 19, 13, .58);
-        -webkit-backdrop-filter: blur(9px) saturate(1.15);
-        backdrop-filter: blur(9px) saturate(1.15);
-        border: 1px solid rgba(255, 255, 255, .20);
-        border-radius: 14px;
-        box-shadow: 0 6px 18px rgba(0, 0, 0, .30);
-      }
-      .wp-picker { display: flex; align-items: center; gap: 7px; }
-      .wp-picker .wp-label { font-size: 11px; font-weight: 600; letter-spacing: .04em; color: #efe4d2; text-shadow: 0 1px 3px rgba(0,0,0,.55); margin-right: 1px; }
-      .wp-dot {
-        width: 22px; height: 22px; min-height: 22px; flex: 0 0 auto;
-        border-radius: 50%; border: 2px solid rgba(255,255,255,.55);
-        background-size: cover; background-position: center;
-        padding: 0; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.45);
-      }
-      .wp-dot.active { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.35), 0 1px 4px rgba(0,0,0,.45); }
-      .sill-ui .caption {
-        display: block; margin: 0;
-        font-size: 12.5px; line-height: 1.5; color: #e9ddcb; text-align: left;
-        text-shadow: 0 1px 3px rgba(0,0,0,.5); pointer-events: none;
-      }
-      .sill-ui .caption b { color: #fff; font-weight: 600; }
-      @media (max-width: 560px) { .sill-ui .caption { font-size: 11.5px; } }
+      /* While sizing the wallpaper, dim the projection so the
+         photo behind the glass is easy to judge. */
+      .stage.sizing .win-proj { opacity: .16; }
+      .stage.sizing .win-art { opacity: .08 !important; }
+      .stage.sizing .window-scene { cursor: grab; touch-action: none; }
     </style>
   </head>
   <body>
@@ -484,16 +482,7 @@
         </div>
       </div>
     </div>
-      <div class="sill-ui">
-        <div class="wp-picker" role="group" aria-label="Wallpaper behind the window">
-          <span class="wp-label">Wallpaper</span>
-          <button class="wp-dot active" data-wp="hills" style="background:linear-gradient(180deg,#8fbf8a,#3f6b4f 60%,#2c4a38)" aria-label="Wallpaper: green hills"></button>
-          <button class="wp-dot" data-wp="amber" style="background:linear-gradient(180deg,#f2c14e,#c47f2e 60%,#7a4a1d)" aria-label="Wallpaper: amber"></button>
-          <button class="wp-dot" data-wp="night" style="background:linear-gradient(180deg,#1b2a4a,#0b1526 60%,#05080f)" aria-label="Wallpaper: night city"></button>
-          <button class="wp-dot" data-wp="pastel" style="background:linear-gradient(180deg,#f6d5e0,#c3d9f2 55%,#a8c8e8)" aria-label="Wallpaper: pastel"></button>
-        </div>
-        <p class="caption" id="caption">GhostPod &middot; your Spotify, on the Fold 8 outer screen.</p>
-      </div>
+      <input type="file" id="wpFile" accept="image/*" hidden />
     </div>
 
     <div id="toast" role="status"></div>
@@ -513,7 +502,7 @@
           clearTimeout(toast._timer);
           toast._timer = setTimeout(function () { t.classList.remove("show"); }, ms || 4200);
         }
-        function haptic() { try { if (navigator.vibrate) navigator.vibrate(2); } catch (e) {} }
+        function haptic() { try { if (navigator.vibrate) navigator.vibrate(10); } catch (e) {} }
 
         /* ============ full screen: fill the screen edge to edge ============
            The CSS above already makes the player full-bleed. On top
@@ -1082,35 +1071,44 @@
             })
             .catch(function () { finish(); });
         }
+        function playBody(body) {
+          var path = "/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : "");
+          api(path, { method: "PUT", body: body }).then(function (r) {
+            if (r && r.status === 403) { toast("Spotify Premium is required for playback control."); return; }
+            if (r && r.status === 404) {
+              startOnSdkPlayer(function (ok) {
+                if (ok) {
+                  setTimeout(function () {
+                    var retryPath = "/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : "");
+                    api(retryPath, { method: "PUT", body: body }).then(function () { setTimeout(poll, 700); }).catch(function () {});
+                  }, 500);
+                } else {
+                  toast("No Spotify device awake. Open the Spotify app on your phone, then try again.", 6000);
+                }
+              });
+            } else {
+              setTimeout(poll, 700);
+            }
+          }).catch(function () { toast("Could not reach Spotify to play that song."); });
+        }
         function playAlsonTrack(track) {
           if (!track || needConnection()) return;
           pokeSdkAudio();
           fetchAlsonPlaylist(function () {
-            var body;
-            if (state.alsonUri) {
-              body = { context_uri: state.alsonUri, offset: { uri: track.uri } };
-            } else {
-              body = { uris: [track.uri] };
-            }
-            var path = "/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : "");
-            api(path, { method: "PUT", body: body }).then(function (r) {
-              if (r && r.status === 403) { toast("Spotify Premium is required for playback control."); return; }
-              if (r && r.status === 404) {
-                startOnSdkPlayer(function (ok) {
-                  if (ok) {
-                    setTimeout(function () {
-                      var retryPath = "/me/player/play" + (state.deviceId ? "?device_id=" + encodeURIComponent(state.deviceId) : "");
-                      api(retryPath, { method: "PUT", body: body }).then(function () { setTimeout(poll, 700); }).catch(function () {});
-                    }, 500);
-                  } else {
-                    toast("No Spotify device awake. Open the Spotify app on your phone, then try again.", 6000);
-                  }
-                });
-              } else {
-                setTimeout(poll, 700);
-              }
-            }).catch(function () { toast("Could not reach Spotify to play that song."); });
+            playBody(state.alsonUri
+              ? { context_uri: state.alsonUri, offset: { uri: track.uri } }
+              : { uris: [track.uri] });
           });
+        }
+        /* Filtered list (Yuuri / MILGRAM / an artist): play the list
+           itself, rotated to start at the picked track, so next/prev
+           stay inside the filtered list instead of the full playlist. */
+        function playFilteredTrack(tracks, idx) {
+          if (!tracks || !tracks[idx] || needConnection()) return;
+          pokeSdkAudio();
+          var uris = tracks.slice(idx).concat(tracks.slice(0, idx))
+            .map(function (t) { return t.uri; });
+          playBody({ uris: uris });
         }
         function shufflePlay() {
           if (needConnection()) return;
@@ -1123,36 +1121,64 @@
         }
 
         /* ============ UI: views, lists, Now Playing ============ */
-        var view = "menu"; /* menu | songs | np */
-        var menuSel = 0, songsSel = 0;
+        var view = "menu";
+        /* menu | songs | artists | artistTracks | playlists |
+           playlistTracks | settings | wallpaper | size | material | np */
+        var sel = { menu: 0, songs: 0, artists: 0, artistTracks: 0,
+          playlists: 0, playlistTracks: 0, settings: 0, wallpaper: 0,
+          size: 0, material: 0 };
+        var listTracks = [];       /* tracks shown in songs/artistTracks/playlistTracks */
+        var listTitle = "Songs";
+        var listFiltered = false;  /* true: play list itself, not playlist context */
+        var listBack = "menu";
+        var sizeAdjust = false;
         var bodyEl = $("#lcdBody");
+
         function menuItems() {
           var items = [
             { id: "np", label: "Now Playing" },
             { id: "songs", label: "Songs" },
-            { id: "shuffle", label: "Shuffle Songs" }
+            { id: "artists", label: "Artists" },
+            { id: "playlists", label: "Playlists" },
+            { id: "shuffle", label: "Shuffle Songs" },
+            { id: "settings", label: "Settings" }
           ];
-          items.push(state.access
-            ? { id: "disconnect", label: "Disconnect" }
-            : { id: "connect", label: "Connect Spotify" });
+          if (!state.access) items.push({ id: "connect", label: "Connect Spotify" });
           return items;
         }
         function setConnectedUI(on) {
           $("#connDot").classList.toggle("on", !!on);
-          $("#caption").textContent = on
-            ? "GhostPod \u00b7 connected to Spotify as its own device."
-            : "GhostPod \u00b7 not connected yet — pick Connect Spotify in the menu.";
         }
         function goView(v) {
           view = v;
+          if (v !== "size") sizeAdjust = false;
           renderAll();
         }
+        function headTitle() {
+          if (view === "menu") return "GhostPod";
+          if (view === "np") return "Now Playing";
+          if (view === "songs" || view === "artistTracks" || view === "playlistTracks") return listTitle;
+          if (view === "artists") return "Artists";
+          if (view === "playlists") return "Playlists";
+          if (view === "settings") return "Settings";
+          if (view === "wallpaper") return "Wallpaper";
+          if (view === "size") return "Size";
+          if (view === "material") return "Material";
+          return "GhostPod";
+        }
         function renderAll() {
-          $("#headGlyph").textContent = state.playing ? "\u275A\u275A" : "\u25B6";
-          $("#headTitle").textContent = view === "menu" ? "GhostPod" : view === "songs" ? "Songs" : "Now Playing";
+          $("#headGlyph").textContent = state.playing ? "❚❚" : "▶";
+          $("#headTitle").textContent = headTitle();
+          $("#stage").classList.toggle("sizing", view === "size");
           updateProjection();
-          if (view === "menu") renderMenu();
-          else if (view === "songs") renderSongs();
+          if (view === "menu") renderRows(menuItems(), sel.menu, selectMenu);
+          else if (view === "songs" || view === "artistTracks" || view === "playlistTracks") renderTrackList();
+          else if (view === "artists") renderArtists();
+          else if (view === "playlists") renderPlaylists();
+          else if (view === "settings") renderSettings();
+          else if (view === "wallpaper") renderWallpaperList();
+          else if (view === "size") renderSize();
+          else if (view === "material") renderMaterialList();
           else renderNP();
         }
         function keepSelVisible(listEl, selEl) {
@@ -1172,63 +1198,229 @@
           thumbEl.style.height = h + "px";
           thumbEl.style.top = top + "px";
         }
-        function renderMenu() {
-          var items = menuItems();
-          if (menuSel >= items.length) menuSel = items.length - 1;
-          if (menuSel < 0) menuSel = 0;
-          var html = '<div class="rows" id="menuRows">';
+        /* Generic clean list: label, optional value, optional chevron. */
+        function renderRows(items, selected, onPick) {
+          if (selected >= items.length) selected = items.length - 1;
+          if (selected < 0) selected = 0;
+          sel[view] = selected;
+          var html = '<div class="rows" id="rows">';
           items.forEach(function (it, i) {
-            var sub = it.id === "connect" ? '<span class="sub">Sign in once, in the Vinyl Player — the login is shared</span>' : "";
-            html += '<button type="button" class="row' + (i === menuSel ? " sel" : "") + '" data-i="' + i + '">' +
-              it.label + '<span class="chev">\u203A</span>' + sub + '</button>';
+            html += '<button type="button" class="row' + (i === selected ? " sel" : "") +
+              (it.adjusting ? " adjusting" : "") + '" data-i="' + i + '">' +
+              (it.chev ? '<span class="chev">›</span>' : "") +
+              (it.val ? '<span class="val">' + escapeHtml(it.val) + "</span>" : "") +
+              '<span class="lbl">' + escapeHtml(it.label) + "</span></button>";
           });
-          html += '</div><div class="rail"><div class="thumb" id="menuThumb"></div></div>';
+          html += '</div><div class="rail"><div class="thumb" id="rowsThumb"></div></div>';
           bodyEl.innerHTML = html;
-          var listEl = $("#menuRows");
-          var selEl = listEl.children[menuSel];
-          keepSelVisible(listEl, selEl);
-          placeThumb(listEl, $("#menuThumb"));
-          listEl.addEventListener("scroll", function () { placeThumb(listEl, $("#menuThumb")); });
-          Array.prototype.forEach.call(listEl.children, function (row) {
-            row.addEventListener("click", function () { menuSel = parseInt(row.getAttribute("data-i"), 10); selectMenu(); });
-          });
-        }
-        function renderSongs() {
-          var tracks = state.alsonTracks;
-          var html;
-          if (!state.access) {
-            html = '<div class="np"><div class="np-hint">Connect Spotify first — pick Connect Spotify in the menu.</div></div>';
-            bodyEl.innerHTML = html;
-            return;
-          }
-          if (!tracks.length) {
-            html = '<div class="np"><div class="np-hint">Loading your \u201calson\u201d playlist\u2026</div></div>';
-            bodyEl.innerHTML = html;
-            fetchAlsonPlaylist(function () { if (view === "songs") renderAll(); });
-            return;
-          }
-          if (songsSel >= tracks.length) songsSel = tracks.length - 1;
-          if (songsSel < 0) songsSel = 0;
-          html = '<div class="rows" id="songRows">';
-          tracks.forEach(function (t, i) {
-            html += '<button type="button" class="row' + (i === songsSel ? " sel" : "") + '" data-i="' + i + '">' +
-              '<span class="dur">' + fmt(t.duration) + '</span>' +
-              escapeHtml(t.title) +
-              '<span class="sub">' + escapeHtml(t.artist) + '</span></button>';
-          });
-          html += '</div><div class="rail"><div class="thumb" id="songThumb"></div></div>';
-          bodyEl.innerHTML = html;
-          var listEl = $("#songRows");
-          keepSelVisible(listEl, listEl.children[songsSel]);
-          placeThumb(listEl, $("#songThumb"));
-          listEl.addEventListener("scroll", function () { placeThumb(listEl, $("#songThumb")); });
+          var listEl = $("#rows");
+          keepSelVisible(listEl, listEl.children[selected]);
+          placeThumb(listEl, $("#rowsThumb"));
+          listEl.addEventListener("scroll", function () { placeThumb(listEl, $("#rowsThumb")); });
           Array.prototype.forEach.call(listEl.children, function (row) {
             row.addEventListener("click", function () {
-              songsSel = parseInt(row.getAttribute("data-i"), 10);
+              sel[view] = parseInt(row.getAttribute("data-i"), 10);
+              onPick();
+            });
+          });
+        }
+        function renderHint(text) {
+          bodyEl.innerHTML = '<div class="np"><div class="np-hint">' + escapeHtml(text) + "</div></div>";
+        }
+        /* Wait for the full 'alson' library, then re-render this view. */
+        function needLibrary() {
+          if (!state.access) { renderHint("Connect Spotify"); return true; }
+          if (!state.alsonTracks.length) {
+            renderHint("Loading…");
+            var v = view;
+            fetchAlsonPlaylist(function () { if (view === v) renderAll(); });
+            return true;
+          }
+          return false;
+        }
+        function openTrackList(title, tracks, filtered, backView) {
+          listTitle = title;
+          listTracks = tracks;
+          listFiltered = !!filtered;
+          listBack = backView || "menu";
+          sel[view === "artists" ? "artistTracks" : view === "playlists" ? "playlistTracks" : "songs"] = 0;
+          goView(view === "artists" ? "artistTracks" : view === "playlists" ? "playlistTracks" : "songs");
+        }
+        function renderTrackList() {
+          if (view === "songs") {
+            listTitle = "alson";
+            listTracks = state.alsonTracks;
+            listFiltered = false;
+            listBack = "menu";
+          }
+          if (needLibrary()) return;
+          if (!listTracks.length) { renderHint("No songs"); return; }
+          var selected = sel[view];
+          if (selected >= listTracks.length) selected = listTracks.length - 1;
+          if (selected < 0) selected = 0;
+          sel[view] = selected;
+          var html = '<div class="rows" id="rows">';
+          listTracks.forEach(function (t, i) {
+            html += '<button type="button" class="row' + (i === selected ? " sel" : "") + '" data-i="' + i + '">' +
+              '<span class="dur">' + fmt(t.duration) + "</span>" +
+              '<span class="lbl">' + escapeHtml(t.title) + "</span>" +
+              '<span class="sub">' + escapeHtml(t.artist) + "</span></button>";
+          });
+          html += '</div><div class="rail"><div class="thumb" id="rowsThumb"></div></div>';
+          bodyEl.innerHTML = html;
+          var listEl = $("#rows");
+          keepSelVisible(listEl, listEl.children[selected]);
+          placeThumb(listEl, $("#rowsThumb"));
+          listEl.addEventListener("scroll", function () { placeThumb(listEl, $("#rowsThumb")); });
+          Array.prototype.forEach.call(listEl.children, function (row) {
+            row.addEventListener("click", function () {
+              sel[view] = parseInt(row.getAttribute("data-i"), 10);
               selectSong();
             });
           });
         }
+
+        /* Artists / Playlists: M and Y the iPod way — no vinyl buttons.
+           Yuuri and MILGRAM come first, filtered from the full library.
+           Yuuri matching is artist-names only (incl. featured credits,
+           which sit in the artist list): 優里, or "yuuri" as a word. */
+        function isYuuri(t) {
+          return t.artist.indexOf("優里") !== -1 || /(^|[^a-z])yuuri([^a-z]|$)/i.test(t.artist);
+        }
+        function isMilgram(t) { return /milgram/i.test(t.artist); }
+        function artistName(raw) {
+          if (raw.indexOf("優里") !== -1 || /(^|[^a-z])yuuri([^a-z]|$)/i.test(raw)) return "Yuuri";
+          if (/milgram/i.test(raw)) return "MILGRAM";
+          return raw;
+        }
+        function artistList() {
+          var counts = {}, order = [];
+          state.alsonTracks.forEach(function (t) {
+            var seen = {};
+            t.artist.split(",").forEach(function (raw) {
+              var name = artistName(raw.trim());
+              if (!name || seen[name]) return;
+              seen[name] = true;
+              if (!counts[name]) { counts[name] = 0; order.push(name); }
+              counts[name] += 1;
+            });
+          });
+          var rest = order.filter(function (n) { return n !== "Yuuri" && n !== "MILGRAM"; });
+          rest.sort(function (a, b) {
+            return counts[b] - counts[a] || a.toLowerCase().localeCompare(b.toLowerCase());
+          });
+          var names = [];
+          if (counts.Yuuri) names.push("Yuuri");
+          if (counts.MILGRAM) names.push("MILGRAM");
+          return names.concat(rest).map(function (n) {
+            return { id: n, label: n, val: String(counts[n]), chev: true };
+          });
+        }
+        function tracksForArtist(name) {
+          if (name === "Yuuri") return state.alsonTracks.filter(isYuuri);
+          if (name === "MILGRAM") return state.alsonTracks.filter(isMilgram);
+          return state.alsonTracks.filter(function (t) {
+            return t.artist.split(",").some(function (raw) {
+              return artistName(raw.trim()) === name;
+            });
+          });
+        }
+        function renderArtists() {
+          if (needLibrary()) return;
+          renderRows(artistList(), sel.artists, selectArtist);
+        }
+        function selectArtist() {
+          haptic();
+          var it = artistList()[sel.artists];
+          if (!it) return;
+          openTrackList(it.label, tracksForArtist(it.label), true, "artists");
+        }
+        function playlistItems() {
+          return [
+            { id: "alson", label: "alson", val: String(state.alsonTracks.length), chev: true },
+            { id: "yuuri", label: "Yuuri", val: String(state.alsonTracks.filter(isYuuri).length), chev: true },
+            { id: "milgram", label: "MILGRAM", val: String(state.alsonTracks.filter(isMilgram).length), chev: true }
+          ];
+        }
+        function renderPlaylists() {
+          if (needLibrary()) return;
+          renderRows(playlistItems(), sel.playlists, selectPlaylist);
+        }
+        function selectPlaylist() {
+          haptic();
+          var it = playlistItems()[sel.playlists];
+          if (!it) return;
+          if (it.id === "alson") openTrackList("alson", state.alsonTracks, false, "playlists");
+          else if (it.id === "yuuri") openTrackList("Yuuri", state.alsonTracks.filter(isYuuri), true, "playlists");
+          else openTrackList("MILGRAM", state.alsonTracks.filter(isMilgram), true, "playlists");
+        }
+
+        /* Settings */
+        function settingsItems() {
+          var items = [
+            { id: "wallpaper", label: "Wallpaper", val: wallpaperLabel(wpKey), chev: true },
+            { id: "size", label: "Size", val: wpSize === "fit" ? "Fit" : "Fill", chev: true },
+            { id: "material", label: "Material", val: materialLabel(materialKey), chev: true }
+          ];
+          if (state.access) items.push({ id: "disconnect", label: "Disconnect" });
+          return items;
+        }
+        function renderSettings() { renderRows(settingsItems(), sel.settings, selectSettings); }
+        function selectSettings() {
+          haptic();
+          var it = settingsItems()[sel.settings];
+          if (!it) return;
+          if (it.id === "disconnect") { disconnect(); return; }
+          if (it.id === "wallpaper") {
+            wpPreviewKey = null;
+            sel.wallpaper = Math.max(0, wallpaperItems().findIndex(function (w) { return w.id === wpKey; }));
+          }
+          if (it.id === "material") {
+            materialPreviewKey = null;
+            sel.material = Math.max(0, MATERIALS.findIndex(function (m) { return m.id === materialKey; }));
+          }
+          goView(it.id);
+        }
+        function renderWallpaperList() {
+          renderRows(wallpaperItems().map(function (w) {
+            return { id: w.id, label: w.label, val: w.id === wpKey ? "✓" : "" };
+          }), sel.wallpaper, selectWallpaper);
+        }
+        function selectWallpaper() {
+          haptic();
+          var it = wallpaperItems()[sel.wallpaper];
+          if (!it) return;
+          if (it.id === "upload") { $("#wpFile").click(); return; }
+          commitWallpaper(it.id);
+          renderAll();
+        }
+        function renderSize() {
+          renderRows([
+            { id: "fill", label: "Fill", val: wpSize === "fill" ? "✓" : "" },
+            { id: "fit", label: "Fit", val: wpSize === "fit" ? "✓" : "" },
+            { id: "zoom", label: "Zoom", val: Math.round(wpZoom) + "%", adjusting: sizeAdjust }
+          ], sel.size, selectSize);
+        }
+        function selectSize() {
+          haptic();
+          if (sel.size === 0) setWpSize("fill");
+          else if (sel.size === 1) setWpSize("fit");
+          else sizeAdjust = !sizeAdjust;
+          renderAll();
+        }
+        function renderMaterialList() {
+          renderRows(MATERIALS.map(function (m) {
+            return { id: m.id, label: m.label, val: m.id === materialKey ? "✓" : "" };
+          }), sel.material, selectMaterial);
+        }
+        function selectMaterial() {
+          haptic();
+          var m = MATERIALS[sel.material];
+          if (!m) return;
+          commitMaterial(m.id);
+          renderAll();
+        }
+
         function escapeHtml(s) {
           return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
         }
@@ -1242,12 +1434,12 @@
         function renderNP() {
           var idx = currentIndex();
           var count = state.alsonTracks.length
-            ? (idx >= 0 ? (idx + 1) + " of " + state.alsonTracks.length : "\u2014 of " + state.alsonTracks.length)
+            ? (idx >= 0 ? (idx + 1) + " of " + state.alsonTracks.length : "— of " + state.alsonTracks.length)
             : "";
           var hasTrack = !!state.trackId;
           var artHtml = state.art
             ? '<img class="np-art" src="' + escapeHtml(state.art) + '" alt="" />'
-            : '<div class="np-art empty">\u266A</div>';
+            : '<div class="np-art empty">♪</div>';
           var prog = state.duration ? Math.min(100, nowProgress() / state.duration * 100) : 0;
           var showVol = Date.now() < volOverlayUntil;
           var bottomHtml;
@@ -1269,17 +1461,19 @@
                 '</div>' +
               '</div>' +
               bottomHtml +
-              (hasTrack ? "" : '<div class="np-hint">Pick a song from Songs to start playing.</div>') +
             '</div>';
         }
 
         /* ============ selection actions ============ */
         function selectMenu() {
           haptic();
-          var it = menuItems()[menuSel];
+          var it = menuItems()[sel.menu];
           if (!it) return;
           if (it.id === "np") goView("np");
           else if (it.id === "songs") { goView("songs"); fetchAlsonPlaylist(function () { if (view === "songs") renderAll(); }); }
+          else if (it.id === "artists") { goView("artists"); fetchAlsonPlaylist(function () { if (view === "artists") renderAll(); }); }
+          else if (it.id === "playlists") { goView("playlists"); fetchAlsonPlaylist(function () { if (view === "playlists") renderAll(); }); }
+          else if (it.id === "settings") goView("settings");
           else if (it.id === "shuffle") shufflePlay();
           else if (it.id === "connect") {
             /* The Vinyl Player's page is the registered Spotify
@@ -1288,37 +1482,66 @@
             toast("Opening the Vinyl Player to connect — come back here after.", 5000);
             setTimeout(function () { window.location.href = "./index.html"; }, 900);
           }
-          else if (it.id === "disconnect") disconnect();
         }
         function selectSong() {
           haptic();
-          var track = state.alsonTracks[songsSel];
+          var idx = sel[view];
+          var track = listTracks[idx];
           if (!track) return;
-          playAlsonTrack(track);
+          if (listFiltered) playFilteredTrack(listTracks, idx);
+          else playAlsonTrack(track);
           goView("np");
         }
         function selectCurrent() {
           if (view === "menu") selectMenu();
-          else if (view === "songs") selectSong();
-          else togglePlay(); /* centre on Now Playing toggles play, like the classic's centre scrubber shortcut */
+          else if (view === "songs" || view === "artistTracks" || view === "playlistTracks") selectSong();
+          else if (view === "artists") selectArtist();
+          else if (view === "playlists") selectPlaylist();
+          else if (view === "settings") selectSettings();
+          else if (view === "wallpaper") selectWallpaper();
+          else if (view === "size") selectSize();
+          else if (view === "material") selectMaterial();
+          else togglePlay(); /* centre on Now Playing toggles play */
         }
         function back() {
           haptic();
-          if (view !== "menu") goView("menu");
+          if (view === "wallpaper") { revertWallpaperPreview(); goView("settings"); }
+          else if (view === "material") { revertMaterialPreview(); goView("settings"); }
+          else if (view === "size" || view === "settings") goView(view === "size" ? "settings" : "menu");
+          else if (view === "artistTracks" || view === "playlistTracks") goView(listBack);
+          else if (view !== "menu") goView("menu");
+        }
+        function listLength() {
+          if (view === "menu") return menuItems().length;
+          if (view === "songs" || view === "artistTracks" || view === "playlistTracks") return listTracks.length;
+          if (view === "artists") return artistList().length;
+          if (view === "playlists") return playlistItems().length;
+          if (view === "settings") return settingsItems().length;
+          if (view === "wallpaper") return wallpaperItems().length;
+          if (view === "size") return 3;
+          if (view === "material") return MATERIALS.length;
+          return 0;
         }
         function scrollStep(delta) {
           haptic();
           if (view === "np") { wheelVolume(delta); return; }
-          if (view === "menu") {
-            var n = menuItems().length;
-            menuSel = ((menuSel + delta) % n + n) % n;
-          } else {
-            var m = state.alsonTracks.length;
-            if (!m) return;
-            songsSel = ((songsSel + delta) % m + m) % m;
+          if (view === "size" && sizeAdjust) {
+            setWpZoom(wpZoom + delta * 4);
+            renderAll();
+            return;
           }
+          var n = listLength();
+          if (!n) return;
+          sel[view] = ((sel[view] + delta) % n + n) % n;
+          /* Live preview while scrolling, commit on select. */
+          if (view === "wallpaper") {
+            var w = wallpaperItems()[sel.wallpaper];
+            if (w && w.id !== "upload") previewWallpaper(w.id);
+          }
+          if (view === "material") previewMaterial(MATERIALS[sel.material].id);
           renderAll();
         }
+
 
         /* ============ click wheel: rotation + quadrant taps, haptic only ============ */
         var wheel = $("#wheel"), orbit = $("#orbit");
@@ -1397,48 +1620,189 @@
         }, 500);
 
 
-        /* ============ window B: wallpaper picker ============
+        /* ============ Settings: wallpaper, size, material ============
            The wallpaper is the layer BEHIND the window; the photo's
            glass is cut out, so it shows straight through the panes.
-           Hills is the real photo (inlined, downscaled); the other
-           three are simple gradient built-ins for this first cut.
-           The choice is remembered on this device. */
+           Hills is the real photo (inlined); amber / night / pastel
+           are gradient built-ins; Upload… stores Alson's own photo
+           on this device. Choices persist in localStorage (gp_*);
+           the old gp_wallpaper choice keeps working. */
         var WALLPAPERS = {
-          hills: { type: "img" },
-          amber: { type: "grad", css: "linear-gradient(180deg,#f2c14e,#c47f2e 60%,#7a4a1d)" },
-          night: { type: "grad", css: "linear-gradient(180deg,#1b2a4a,#0b1526 60%,#05080f)" },
-          pastel: { type: "grad", css: "linear-gradient(180deg,#f6d5e0,#c3d9f2 55%,#a8c8e8)" }
+          hills: { label: "Hills", type: "img" },
+          amber: { label: "Amber", type: "grad", css: "linear-gradient(180deg,#f2c14e,#c47f2e 60%,#7a4a1d)" },
+          night: { label: "Night", type: "grad", css: "linear-gradient(180deg,#1b2a4a,#0b1526 60%,#05080f)" },
+          pastel: { label: "Pastel", type: "grad", css: "linear-gradient(180deg,#f6d5e0,#c3d9f2 55%,#a8c8e8)" },
+          custom: { label: "Custom", type: "custom" }
         };
+        var MATERIALS = [
+          { id: "space", label: "Space Gray" },
+          { id: "silver", label: "Silver" },
+          { id: "midnight", label: "Midnight" },
+          { id: "pearl", label: "Pearl White" },
+          { id: "gold", label: "Gold" },
+          { id: "rose", label: "Rose Gold" },
+          { id: "blue", label: "Deep Blue" }
+        ];
         var wpImgEl = $("#wallpaperImg"), wpGradEl = $("#wpGrad");
-        function applyWallpaper(key) {
+        var hillsSrc = wpImgEl.getAttribute("src") || "";
+        function gpGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+        function gpSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+
+        var customWp = gpGet("gp_wallpaper_custom") || "";
+        var wpKey = gpGet("gp_wallpaper") || "hills";
+        if (!WALLPAPERS[wpKey] || (wpKey === "custom" && !customWp)) wpKey = "hills";
+        var wpPreviewKey = null;
+        var wpSize = gpGet("gp_wp_size") === "fit" ? "fit" : "fill";
+        var wpZoom = Math.max(50, Math.min(250, parseFloat(gpGet("gp_wp_zoom")) || 100));
+        var wpPan = (gpGet("gp_wp_pan") || "50,50").split(",");
+        var wpPanX = Math.max(0, Math.min(100, parseFloat(wpPan[0]) || 50));
+        var wpPanY = Math.max(0, Math.min(100, parseFloat(wpPan[1]) || 50));
+        var materialKey = gpGet("gp_material") || "space";
+        if (!MATERIALS.some(function (m) { return m.id === materialKey; })) materialKey = "space";
+        var materialPreviewKey = null;
+
+        function wallpaperLabel(key) { return (WALLPAPERS[key] || WALLPAPERS.hills).label; }
+        function materialLabel(key) {
+          var m = MATERIALS.filter(function (x) { return x.id === key; })[0];
+          return m ? m.label : "Space Gray";
+        }
+        function wallpaperItems() {
+          var items = [
+            { id: "hills", label: "Hills" },
+            { id: "amber", label: "Amber" },
+            { id: "night", label: "Night" },
+            { id: "pastel", label: "Pastel" }
+          ];
+          if (customWp) items.push({ id: "custom", label: "Custom" });
+          items.push({ id: "upload", label: "Upload…" });
+          return items;
+        }
+        function applyWallpaperTransform() {
+          var fit = wpSize === "fit" ? "contain" : "cover";
+          var pos = wpPanX + "% " + wpPanY + "%";
+          var scale = "scale(" + (wpZoom / 100) + ")";
+          wpImgEl.style.objectFit = fit;
+          wpImgEl.style.objectPosition = pos;
+          wpImgEl.style.transform = scale;
+          wpImgEl.style.transformOrigin = pos;
+          wpGradEl.style.transform = scale;
+          wpGradEl.style.transformOrigin = pos;
+        }
+        function showWallpaper(key) {
           var w = WALLPAPERS[key] || WALLPAPERS.hills;
-          if (w.type === "img") {
-            wpGradEl.style.background = "linear-gradient(180deg,#7fae7a,#3f6b4f 55%,#2c4a38)";
-            wpImgEl.style.opacity = "";
-          } else {
+          if (w.type === "grad") {
             wpGradEl.style.background = w.css;
             wpImgEl.style.opacity = "0";
+          } else {
+            wpGradEl.style.background = "linear-gradient(180deg,#7fae7a,#3f6b4f 55%,#2c4a38)";
+            wpImgEl.src = w.type === "custom" && customWp ? customWp : hillsSrc;
+            wpImgEl.style.opacity = "";
           }
-          try { localStorage.setItem("gp_wallpaper", key); } catch (e) {}
+          applyWallpaperTransform();
         }
-        Array.prototype.forEach.call(document.querySelectorAll(".wp-dot"), function (dot) {
-          dot.addEventListener("click", function () {
-            if (dot.classList.contains("active")) return;
-            Array.prototype.forEach.call(document.querySelectorAll(".wp-dot"), function (d) { d.classList.remove("active"); });
-            dot.classList.add("active");
-            applyWallpaper(dot.getAttribute("data-wp"));
-          });
+        function previewWallpaper(key) { wpPreviewKey = key; showWallpaper(key); }
+        function revertWallpaperPreview() {
+          if (wpPreviewKey !== null && wpPreviewKey !== wpKey) showWallpaper(wpKey);
+          wpPreviewKey = null;
+        }
+        function commitWallpaper(key) {
+          wpKey = key;
+          wpPreviewKey = null;
+          gpSet("gp_wallpaper", key);
+          showWallpaper(key);
+        }
+        function setWpSize(mode) {
+          wpSize = mode === "fit" ? "fit" : "fill";
+          gpSet("gp_wp_size", wpSize);
+          applyWallpaperTransform();
+        }
+        function setWpZoom(z) {
+          wpZoom = Math.max(50, Math.min(250, Math.round(z)));
+          gpSet("gp_wp_zoom", String(wpZoom));
+          applyWallpaperTransform();
+        }
+        function saveWpPan() { gpSet("gp_wp_pan", wpPanX + "," + wpPanY); }
+        function showMaterial(key) {
+          if (key === "space") document.documentElement.removeAttribute("data-material");
+          else document.documentElement.setAttribute("data-material", key);
+        }
+        function previewMaterial(key) { materialPreviewKey = key; showMaterial(key); }
+        function revertMaterialPreview() {
+          if (materialPreviewKey !== null && materialPreviewKey !== materialKey) showMaterial(materialKey);
+          materialPreviewKey = null;
+        }
+        function commitMaterial(key) {
+          materialKey = key;
+          materialPreviewKey = null;
+          gpSet("gp_material", key);
+          showMaterial(key);
+        }
+
+        /* Upload: downscale on a canvas so the saved photo fits
+           localStorage, then open Size to frame it. */
+        $("#wpFile").addEventListener("change", function (e) {
+          var file = e.target.files && e.target.files[0];
+          e.target.value = "";
+          if (!file) return;
+          var url = URL.createObjectURL(file);
+          var img = new Image();
+          img.onload = function () {
+            URL.revokeObjectURL(url);
+            var maxDim = 1600;
+            var scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+            var data = "";
+            for (var attempt = 0; attempt < 8; attempt++) {
+              var canvas = document.createElement("canvas");
+              canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+              canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+              canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+              data = canvas.toDataURL("image/jpeg", Math.max(0.55, 0.85 - attempt * 0.06));
+              if (data.length <= 1300000) break;
+              scale *= 0.78;
+            }
+            customWp = data;
+            if (!gpSet("gp_wallpaper_custom", data)) {
+              toast("Photo too large to save on this device.", 5000);
+            }
+            wpZoom = 100; wpPanX = 50; wpPanY = 50;
+            gpSet("gp_wp_zoom", "100"); saveWpPan();
+            commitWallpaper("custom");
+            sel.size = 0;
+            goView("size");
+          };
+          img.onerror = function () {
+            URL.revokeObjectURL(url);
+            toast("Couldn't use that photo.");
+          };
+          img.src = url;
         });
+
+        /* Drag the glass to position the wallpaper while sizing. */
         (function () {
-          var saved = null;
-          try { saved = localStorage.getItem("gp_wallpaper"); } catch (e) {}
-          if (saved && WALLPAPERS[saved] && saved !== "hills") {
-            Array.prototype.forEach.call(document.querySelectorAll(".wp-dot"), function (d) {
-              d.classList.toggle("active", d.getAttribute("data-wp") === saved);
-            });
-            applyWallpaper(saved);
+          var stage = $("#stage"), dragWp = null;
+          stage.addEventListener("pointerdown", function (e) {
+            if (view !== "size") return;
+            if (e.target.closest && e.target.closest(".device")) return;
+            dragWp = { x: e.clientX, y: e.clientY, panX: wpPanX, panY: wpPanY };
+          });
+          stage.addEventListener("pointermove", function (e) {
+            if (!dragWp || view !== "size") return;
+            wpPanX = Math.max(0, Math.min(100, dragWp.panX - (e.clientX - dragWp.x) / window.innerWidth * 100));
+            wpPanY = Math.max(0, Math.min(100, dragWp.panY - (e.clientY - dragWp.y) / window.innerHeight * 100));
+            applyWallpaperTransform();
+          });
+          function endDrag() {
+            if (!dragWp) return;
+            dragWp = null;
+            saveWpPan();
           }
+          stage.addEventListener("pointerup", endDrag);
+          stage.addEventListener("pointercancel", endDrag);
         })();
+
+        showWallpaper(wpKey);
+        showMaterial(materialKey);
+
 
         /* ============ window B: what's-playing projection ============
            Blurred album art, title / artist / album, and synced
